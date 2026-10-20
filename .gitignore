@@ -53,3 +53,13 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# ESP-IDF / FreeRTOS
+build/
+sdkconfig.old
+sdkconfig.ci
+managed_components/
+
+# Visual Studio Code
+.vscode/
+*.code-workspace

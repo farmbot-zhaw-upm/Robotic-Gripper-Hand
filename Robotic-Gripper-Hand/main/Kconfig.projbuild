@@ -1,0 +1,22 @@
+menu "Proyecto brazo robotico"
+
+    choice APP_MODE
+        prompt "Modo de arranque"
+        default APP_MODE_FULL
+        help
+            Permite probar cada modulo por separado sin tocar el codigo.
+
+        config APP_MODE_FULL
+            bool "Aplicacion completa (WiFi + sensores + MQTT + OTA)"
+
+        config APP_MODE_TEST_SERVO
+            bool "Prueba: solo servo PWM (barrido 0 - 225 grados)"
+
+        config APP_MODE_TEST_SENSORS
+            bool "Prueba: solo LDR + 7 segmentos + OLED (sin WiFi)"
+
+        config APP_MODE_TEST_PORTAL
+            bool "Prueba: solo portal WiFi (AP + servidor web)"
+    endchoice
+
+endmenu

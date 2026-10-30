@@ -11,6 +11,7 @@
 #include "esp_log.h"
 #include "sdkconfig.h"
 
+// Component includes
 #include "board_pins.h"
 #include "wifi_manager.h"
 #include "wifi_portal.h"

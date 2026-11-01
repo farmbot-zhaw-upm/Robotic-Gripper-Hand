@@ -9,10 +9,21 @@
 
 #define SERVO_ANGLE_MIN_DEG   0
 #define SERVO_ANGLE_MAX_DEG   225
+// Lo mismo debería de poner aquí el número total de articulaciones
 
-typedef struct {
+
+typedef enum 
+{   
+    GRIPPER_JOINT,  
+    ELBOW_JOINT, 
+    SHOULDER_JOINT
+}servo_joint_t;
+
+typedef struct 
+{
     int gpio;
     int channel;     /* canal LEDC asignado por servo_init() */
+    servo_joint_t joint;
 } servo_t;
 
 /** Configura el PWM en 'gpio' y rellena 'servo'. Se puede llamar una vez por servo. */

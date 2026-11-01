@@ -8,7 +8,7 @@ static const char *TAG = "SERVO";
 
 /* Anchura del pulso para los extremos del recorrido (valores de TU motor) */
 #define PULSE_AT_MIN_DEG_US  500U    /* tiempo a 1 para el angulo minimo */
-#define PULSE_AT_MAX_DEG_US  2500U   /* tiempo a 1 para el angulo maximo */
+#define PULSE_AT_MAX_DEG_US  2500U   /* tiempo a 1 para el angulo maximo */ //Según lo hablado, debería de ser hasta 2ms o 2000us
 
 /* Parametros de la señal PWM */
 #define SERVO_FREQ_HZ        50
@@ -16,8 +16,12 @@ static const char *TAG = "SERVO";
 #define SERVO_DUTY_BITS      16
 #define SERVO_DUTY_COUNTS    (1UL << SERVO_DUTY_BITS)   /* 2^resolucion */
 
+/* Componentes brazo*/
+#define TOTAL_JOINTS    3  //Creo que no vamos a necesitar más que 3
+
 static bool s_driver_ready = false;   /* timer + fade se configuran una sola vez */
 static int  s_next_channel = 0;       /* siguiente canal LEDC libre */
+static int s_gpio_map[TOTAL_JOINTS];
 
 static uint32_t degrees_to_duty(int degrees)
 {
@@ -54,14 +58,21 @@ static esp_err_t driver_setup(void)
     return ESP_OK;
 }
 
-esp_err_t servo_init(servo_t *servo, int gpio)
+esp_err_t servo_init(servo_joint_t joint, int gpio)
 {
+    /*
+
     if (servo == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
     if (s_next_channel >= LEDC_CHANNEL_MAX) {
         return ESP_ERR_NO_MEM;   /* no quedan canales LEDC */
     }
+
+    */
+
+    if ((joint < 0) || (joint >= TOTAL_JOINTS))
+        return ESP_ERR_INVALID_ARG;
 
     if (!s_driver_ready) {
         esp_err_t err = driver_setup();
@@ -70,10 +81,11 @@ esp_err_t servo_init(servo_t *servo, int gpio)
         }
     }
 
-    ledc_channel_config_t channel = {
+    ledc_channel_config_t channel = 
+    {
         .gpio_num   = gpio,
         .speed_mode = LEDC_LOW_SPEED_MODE,
-        .channel    = (ledc_channel_t)s_next_channel,
+        .channel    = (ledc_channel_t)joint,
         .intr_type  = LEDC_INTR_DISABLE,
         .timer_sel  = LEDC_TIMER_0,
         .duty       = 0,
@@ -84,9 +96,8 @@ esp_err_t servo_init(servo_t *servo, int gpio)
         return err;
     }
 
-    servo->gpio    = gpio;
-    servo->channel = s_next_channel++;
-    ESP_LOGI(TAG, "Servo en GPIO %d, canal LEDC %d", servo->gpio, servo->channel);
+    s_gpio_map[joint] = gpio;
+    ESP_LOGI(TAG, "Servo en GPIO %d, canal LEDC %d", gpio, (int)joint);
     return ESP_OK;
 }
 

@@ -35,18 +35,14 @@ static const char *TAG = "MAIN";
 #if CONFIG_APP_MODE_TEST_SERVO
 static void test_servo(void)
 {
-    servo_t brazo;
-    ESP_ERROR_CHECK(servo_init(&brazo, PIN_SERVO_BASE));
-    ESP_LOGI(TAG, "Servo configurado en GPIO %d", PIN_SERVO_BASE);
+    servo_init(GRIPPER_JOINT,  PIN_SERVO_GRIPPER);
+    servo_init(ELBOW_JOINT,    PIN_SERVO_ELBOW);
+    servo_init(SHOULDER_JOINT, PIN_SERVO_SHOULDER);
 
-    while (1) {
-        servo_set_angle(&brazo, SERVO_ANGLE_MIN_DEG, 3000);
-        ESP_LOGI(TAG, "-> %d grados", SERVO_ANGLE_MIN_DEG);
-        vTaskDelay(pdMS_TO_TICKS(5000));
-
-        servo_set_angle(&brazo, SERVO_ANGLE_MAX_DEG, 3000);
-        ESP_LOGI(TAG, "-> %d grados", SERVO_ANGLE_MAX_DEG);
-        vTaskDelay(pdMS_TO_TICKS(5000));
+    while (1) 
+    {
+        servo_set_pose(POSE_STANDARD, 1000);
+        vTaskDelay(pdMS_TO_TICKS(3000)); // Esperas a que complete y repose
     }
 }
 #endif
@@ -109,6 +105,7 @@ void app_main(void)
         }
 
         /* TODO brazo: aqui se inicializara servo_pwm y el control remoto
+
          * (BT / UART / MQTT). Ojo con PIN_SERVO_BASE, ver board_pins.h */
 
         sensor_loop();   /* no vuelve */

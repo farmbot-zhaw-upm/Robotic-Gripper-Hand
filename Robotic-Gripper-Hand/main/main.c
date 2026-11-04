@@ -26,6 +26,7 @@
 #include "mqtt.h"
 
 static const char *TAG = "MAIN";
+arm_pose_t mi_pose = POSE_STANDARD;
 
 #define NIVELES_REPRESENTACION 10   /* el LDR se normaliza a 0..9 */
 
@@ -35,14 +36,26 @@ static const char *TAG = "MAIN";
 #if CONFIG_APP_MODE_TEST_SERVO
 static void test_servo(void)
 {
+    // La variable se declara de forma local para evitar advertencias globales
+    arm_pose_t mi_pose = POSE_STANDARD; 
+
     servo_init(GRIPPER_JOINT,  PIN_SERVO_GRIPPER);
     servo_init(ELBOW_JOINT,    PIN_SERVO_ELBOW);
     servo_init(SHOULDER_JOINT, PIN_SERVO_SHOULDER);
 
     while (1) 
     {
-        servo_set_pose(POSE_STANDARD, 1000);
-        vTaskDelay(pdMS_TO_TICKS(3000)); // Esperas a que complete y repose
+        // Posición 1: Extremo A (por ejemplo, 90 grados)
+        mi_pose.gripper_angle = 90;
+        mi_pose.elbow_angle = 90;
+        mi_pose.shoulder_angle = 90;
+        servo_set_pose(&mi_pose, 1000);
+        vTaskDelay(pdMS_TO_TICKS(3000)); // Espera a que llegue y repose
+
+        // Posición 2: Extremo B (vuelve a 0 grados usando la macro original)
+        mi_pose = POSE_STANDARD; 
+        servo_set_pose(&mi_pose, 1000);
+        vTaskDelay(pdMS_TO_TICKS(3000)); // Espera a que llegue y repose
     }
 }
 #endif

@@ -36,7 +36,7 @@ static esp_err_t driver_setup(void)
     ledc_timer_config_t timer = 
     {
         .speed_mode      = LEDC_LOW_SPEED_MODE,
-        .duty_resolution = LEDC_TIMER_16_BIT,
+        .duty_resolution = LEDC_TIMER_14_BIT,
         .timer_num       = LEDC_TIMER_0,
         .freq_hz         = SERVO_FREQ_HZ,
         .clk_cfg         = LEDC_AUTO_CLK
@@ -131,5 +131,7 @@ esp_err_t servo_set_pose(arm_pose_t *pose, uint32_t fade_ms)
     servo_set_angle(SHOULDER_JOINT, pose->shoulder_angle, fade_ms);
     servo_set_angle(ELBOW_JOINT, pose->elbow_angle, fade_ms);
     servo_set_angle(GRIPPER_JOINT, pose->gripper_angle, fade_ms);
+
+    return ESP_OK;
 
 }

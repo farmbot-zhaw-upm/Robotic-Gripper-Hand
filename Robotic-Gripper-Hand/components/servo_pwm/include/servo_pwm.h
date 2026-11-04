@@ -32,7 +32,7 @@ typedef struct
 {
     int gripper_angle;
     int elbow_angle;
-    int shoulder_angle
+    int shoulder_angle;
 } arm_pose_t;
 
 /** Configura el PWM en 'gpio' y rellena 'servo'. Se puede llamar una vez por servo. */

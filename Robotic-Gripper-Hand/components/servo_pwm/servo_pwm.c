@@ -8,12 +8,12 @@ static const char *TAG = "SERVO";
 
 /* Anchura del pulso para los extremos del recorrido (valores de TU motor) */
 #define PULSE_AT_MIN_DEG_US  500U    /* tiempo a 1 para el angulo minimo */
-#define PULSE_AT_MAX_DEG_US  2000U   /* tiempo a 1 para el angulo maximo */ //Según lo hablado, debería de ser hasta 2ms o 2000us. Lo he cambiado de 2500 a 2000 pero lo dejo indicado por si acaso.
+#define PULSE_AT_MAX_DEG_US  2500U   /* tiempo a 1 para el angulo maximo */ //Según lo hablado, debería de ser hasta 2ms o 2000us. Lo he cambiado de 2500 a 2000 pero lo dejo indicado por si acaso.
 
 /* Parametros de la señal PWM */
 #define SERVO_FREQ_HZ        50
 #define SERVO_PERIOD_US      20000U
-#define SERVO_DUTY_BITS      16
+#define SERVO_DUTY_BITS      14
 #define SERVO_DUTY_COUNTS    (1UL << SERVO_DUTY_BITS)   /* 2^resolucion */
 
 

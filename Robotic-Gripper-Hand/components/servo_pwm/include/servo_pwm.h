@@ -9,7 +9,7 @@
 
 #define SERVO_ANGLE_MIN_DEG   0
 #define SERVO_ANGLE_MAX_DEG   180
-#define TOTAL_JOINTS    3  //Creo que no vamos a necesitar más que 3
+#define TOTAL_JOINTS    6  //Creo que no vamos a necesitar más que 6
 
 // Definición de poses para la prueba del brazo
 #define POSE_STANDARD (arm_pose_t){ .gripper_angle = 0, .elbow_angle = 0, .shoulder_angle = 0}

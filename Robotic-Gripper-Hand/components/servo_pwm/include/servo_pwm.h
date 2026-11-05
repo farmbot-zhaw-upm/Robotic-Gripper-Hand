@@ -16,9 +16,12 @@
 
 typedef enum 
 {   
-    GRIPPER_JOINT,  
+    GRIPPER_JOINT,
+    ROTATION_WRIST_JOINT 
+    WRIST_JOINT,
     ELBOW_JOINT, 
-    SHOULDER_JOINT
+    SHOULDER_JOINT,
+    BASE_JOINT
 } servo_joint_t;
 
 typedef struct 

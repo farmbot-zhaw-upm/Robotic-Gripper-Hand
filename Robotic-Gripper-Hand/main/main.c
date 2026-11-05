@@ -20,6 +20,7 @@
 #include "seven_seg.h"
 #include "oled_view.h"
 #include "servo_pwm.h"
+#include "uart.h"
 
 /* Modulos reutilizados del hito anterior (NO incluidos en este zip) */
 #include <my_ota.h>

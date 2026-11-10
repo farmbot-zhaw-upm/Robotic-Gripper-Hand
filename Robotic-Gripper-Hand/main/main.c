@@ -50,7 +50,7 @@ static void test_servo(void)
         mi_pose = POSE_STANDARD;
         ESP_LOGI("MOTOMAMI", "set angle 0");
         servo_set_pose(&mi_pose, 1000);
-        vTaskDelay(pdMS_TO_TICKS(3000)); // Espera a que llegue y repose
+        
 
         // Posición 2: Extremo B (vuelve a 0 grados usando la macro original)
         //mi_pose = POSE_STANDARD;

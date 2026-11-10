@@ -32,8 +32,8 @@ static const char *TAG = "mqtt_example";
 // Declaracion de funciones
 //////////////////////////////////////////////////////////////////////////////////////////
 
-static bool setPowerSave(const char *payload, bool *estado);
-static bool extraer_rpc_id(const char *topic, int topic_len, char *id, size_t id_size);
+static bool setPowerSave(const char *payload, bool *state);
+static bool extract_rpc_id(const char *topic, int topic_len, char *id, size_t id_size);
 
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -84,26 +84,26 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
         if (event->current_data_offset != 0 ||
             event->data_len != event->total_data_len ||
             event->data_len >= sizeof(payload)) {
-            ESP_LOGW(TAG, "RPC fragmentado o demasiado largo");
+            ESP_LOGW(TAG, "Fragmented or too long RPC");
             break;
         }
 
         memcpy(payload, event->data, event->data_len);
         payload[event->data_len] = '\0';
 
-        if (!extraer_rpc_id(event->topic, event->topic_len,
+        if (!extract_rpc_id(event->topic, event->topic_len,
                             request_id, sizeof(request_id))) {
-            ESP_LOGW(TAG, "No se pudo extraer el ID de la solicitud RPC");
+            ESP_LOGW(TAG, "Could not extract the RPC request ID");
             break;
         }
 
-        bool estado = false;
-        bool valido = setPowerSave(payload, &estado);
+        bool state = false;
+        bool valid = setPowerSave(payload, &state);
 
-        if (valido) {
+        if (valid) {
             snprintf(response, sizeof(response),
                     "{\"success\":true,\"powerSave\":%s}",
-                    estado ? "true" : "false");
+                    state ? "true" : "false");
         } else {
             snprintf(response, sizeof(response),
                     "{\"success\":false,\"error\":\"invalid_rpc\"}");
@@ -120,7 +120,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
             0
         );
 
-        ESP_LOGI(TAG, "Respuesta RPC publicada en %s, msg_id=%d",response_topic, msg_id);
+        ESP_LOGI(TAG, "RPC response published on %s, msg_id=%d",response_topic, msg_id);
         break;
 
     }
@@ -158,10 +158,10 @@ void mqtt_app_start(void)
     esp_mqtt_client_start(client);
 }
 
-void publicar_datos_JSON (const char *clave, int valor){
+void mqtt_publish_json (const char *key, int value){
     if(client != NULL){
         cJSON *root = cJSON_CreateObject();
-        cJSON_AddNumberToObject(root, clave , valor); 
+        cJSON_AddNumberToObject(root, key , value); 
         char *post_data = cJSON_PrintUnformatted(root);
         // lo tengo que enviar en mqtt
         esp_mqtt_client_publish(client, THINGSBOARD_TOPIC, post_data, 0, 1, 0); 
@@ -175,9 +175,9 @@ void publicar_datos_JSON (const char *clave, int valor){
 }
 
 
-static bool setPowerSave(const char *payload, bool *estado)
+static bool setPowerSave(const char *payload, bool *state)
 {
-    static bool ahorro_actual = true;   // lock sin coger = ahorro activado
+    static bool current_power_save = true;   // lock sin coger = ahorro activado
 
     cJSON *root = cJSON_Parse(payload);
     if (root == NULL) {
@@ -187,32 +187,32 @@ static bool setPowerSave(const char *payload, bool *estado)
     cJSON *method = cJSON_GetObjectItemCaseSensitive(root, "method");
     cJSON *params = cJSON_GetObjectItemCaseSensitive(root, "params");
 
-    bool valido = false;
+    bool valid = false;
 
     if (cJSON_IsString(method) &&
         strcmp(method->valuestring, "setPowerSave") == 0 &&
         cJSON_IsBool(params)) {
 
-        *estado = cJSON_IsTrue(params);
+        *state = cJSON_IsTrue(params);
 
-        if (*estado != ahorro_actual) {
-            if (*estado) {
+        if (*state != current_power_save) {
+            if (*state) {
                 power_mgmt_allow_light_sleep();   // ahorro ON: se permite light sleep
             } else {
                 power_mgmt_block_light_sleep();   // ahorro OFF: se prohíbe light sleep
             }
-            ahorro_actual = *estado;
+            current_power_save = *state;
         }
 
-        ESP_LOGI(TAG, "Ahorro de energía: %s", *estado ? "activar" : "desactivar");
-        valido = true;
+        ESP_LOGI(TAG, "Power saving: %s", *state ? "enable" : "disable");
+        valid = true;
     }
 
     cJSON_Delete(root);
-    return valido;
+    return valid;
 }
 
-static bool extraer_rpc_id(const char *topic, int topic_len, char *id, size_t id_size)
+static bool extract_rpc_id(const char *topic, int topic_len, char *id, size_t id_size)
 {
     const size_t prefix_len = strlen(THINGSBOARD_RPC_REQUEST_PREFIX);
 
@@ -232,7 +232,7 @@ static bool extraer_rpc_id(const char *topic, int topic_len, char *id, size_t id
     return strchr(id, '/') == NULL;
 }
 
-esp_mqtt_client_handle_t mqtt_obtener_cliente(void)
+esp_mqtt_client_handle_t mqtt_get_client(void)
 {
     return client;
 }

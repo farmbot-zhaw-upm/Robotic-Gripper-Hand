@@ -12,4 +12,4 @@ void mqtt_app_start(void);
  * Publica {"clave": valor} en la telemetría de ThingsBoard.
  * No hace nada si el cliente MQTT aún no está creado.
  */
-void publicar_datos_JSON(const char *clave, int valor);
+void mqtt_publish_json(const char *key, int value);

@@ -21,7 +21,7 @@
 #if CONFIG_APP_MODE_FULL && \
     ((PIN_SERVO_BASE == PIN_7SEG_A) || (PIN_SERVO_BASE == PIN_7SEG_B) || \
      (PIN_SERVO_BASE == PIN_7SEG_C) || (PIN_SERVO_BASE == PIN_7SEG_D))
-#warning "PIN_SERVO_BASE coincide con un pin del 7 segmentos: no uses servo y display a la vez"
+#warning "PIN_SERVO_BASE matches a 7-segment pin: do not use the servo and the display at the same time"
 #endif
 
 /* --- LDR en ADC1 --- */
@@ -32,12 +32,12 @@
 #define PIN_I2C_SDA  CONFIG_SDA_GPIO
 #else
 #define PIN_I2C_SDA  21
-#warning "CONFIG_SDA_GPIO no definido: usando GPIO21 para SDA. Revisa tu Kconfig/sdkconfig"
+#warning "CONFIG_SDA_GPIO not defined: using GPIO21 for SDA. Check your Kconfig/sdkconfig"
 #endif
 
 #ifdef CONFIG_SCL_GPIO
 #define PIN_I2C_SCL  CONFIG_SCL_GPIO
 #else
 #define PIN_I2C_SCL  22
-#warning "CONFIG_SCL_GPIO no definido: usando GPIO22 para SCL. Revisa tu Kconfig/sdkconfig"
+#warning "CONFIG_SCL_GPIO not defined: using GPIO22 for SCL. Check your Kconfig/sdkconfig"
 #endif

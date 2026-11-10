@@ -90,7 +90,7 @@ esp_err_t servo_init(servo_joint_t joint, int gpio)
     }
 
     s_gpio_map[joint] = gpio;
-    ESP_LOGI(TAG, "Servo en GPIO %d, canal LEDC %d", gpio, (int)joint);
+    ESP_LOGI(TAG, "Servo on GPIO %d, LEDC channel %d", gpio, (int)joint);
     return ESP_OK;
 }
 

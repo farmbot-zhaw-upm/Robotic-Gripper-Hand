@@ -27,9 +27,9 @@
 #include "mqtt.h"
 
 static const char *TAG = "MAIN";
-arm_pose_t mi_pose = POSE_STANDARD;
+arm_pose_t my_pose = POSE_STANDARD;
 
-#define NIVELES_REPRESENTACION 10   /* el LDR se normaliza a 0..9 */
+#define DISPLAY_LEVELS 10   /* el LDR se normaliza a 0..9 */
 
 /* ---------------------------------------------------------------------- */
 /* Prueba del servo: barrido entre los dos extremos                        */
@@ -38,7 +38,7 @@ arm_pose_t mi_pose = POSE_STANDARD;
 static void test_servo(void)
 {
     // La variable se declara de forma local para evitar advertencias globales
-    arm_pose_t mi_pose = POSE_STANDARD; 
+    arm_pose_t my_pose = POSE_STANDARD; 
 
     servo_init(GRIPPER_JOINT,  PIN_SERVO_GRIPPER);
     servo_init(ELBOW_JOINT,    PIN_SERVO_ELBOW);
@@ -47,18 +47,18 @@ static void test_servo(void)
     while (1) 
     {
         // Posición 1: Extremo A (por ejemplo, 90 grados)
-        mi_pose = POSE_STANDARD;
+        my_pose = POSE_STANDARD;
         ESP_LOGI("MOTOMAMI", "set angle 0");
-        servo_set_pose(&mi_pose, 1000);
+        servo_set_pose(&my_pose, 1000);
         
 
         // Posición 2: Extremo B (vuelve a 0 grados usando la macro original)
         //mi_pose = POSE_STANDARD;
-        mi_pose.gripper_angle = 180;
-        mi_pose.elbow_angle = 180;
-        mi_pose.shoulder_angle = 180;
+        my_pose.gripper_angle = 180;
+        my_pose.elbow_angle = 180;
+        my_pose.shoulder_angle = 180;
         ESP_LOGI("MOTOMAMI", "set angle 180"); 
-        servo_set_pose(&mi_pose, 1000);
+        servo_set_pose(&my_pose, 1000);
         vTaskDelay(pdMS_TO_TICKS(3000)); // Espera a que llegue y repose
 
         
@@ -78,19 +78,19 @@ static void sensor_loop(void)
 
 #if CONFIG_APP_MODE_FULL
     mqtt_app_start();
-    ota_iniciar();
+    ota_start();
 #endif
 
     while (1) {
-        int bruto = 0;
-        if (adc_sensor_read_raw(ADC1_CH_LDR, &bruto) == ESP_OK) {
-            int nivel = adc_sensor_normalize(bruto, NIVELES_REPRESENTACION);
-            ESP_LOGI(TAG, "Sensor -> bruto: %d | normalizado: %d", bruto, nivel);
+        int raw = 0;
+        if (adc_sensor_read_raw(ADC1_CH_LDR, &raw) == ESP_OK) {
+            int level = adc_sensor_normalize(raw, DISPLAY_LEVELS);
+            ESP_LOGI(TAG, "Sensor -> raw: %d | normalized: %d", raw, level);
 
-            seven_seg_show(nivel);
-            oled_view_show_level("Luz", nivel, NIVELES_REPRESENTACION - 1);
+            seven_seg_show(level);
+            oled_view_show_level("LDR", level, DISPLAY_LEVELS - 1);
 #if CONFIG_APP_MODE_FULL
-            publicar_datos_JSON("luz", bruto);
+            mqtt_publish_json("luz", raw);
 #endif
         }
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -118,9 +118,9 @@ void app_main(void)
     wifi_manager_init();
 
     if (wifi_manager_connect_saved()) {
-        ESP_LOGI(TAG, "Conectado en modo STA. Iniciando monitorizacion...");
+        ESP_LOGI(TAG, "Connected in STA mode. Starting monitoring...");
         if (power_mgmt_start() != ESP_OK) {
-            ESP_LOGW(TAG, "Ahorro de energia no disponible (CONFIG_PM_ENABLE?)");
+            ESP_LOGW(TAG, "Power saving not available (CONFIG_PM_ENABLE?)");
         }
 
         /* TODO brazo: aqui se inicializara servo_pwm y el control remoto
@@ -129,7 +129,7 @@ void app_main(void)
 
         sensor_loop();   /* no vuelve */
     } else {
-        ESP_LOGI(TAG, "No hay conexion valida. Arrancando modo AP...");
+        ESP_LOGI(TAG, "No valid connection. Starting AP mode...");
         wifi_manager_start_ap();
         wifi_portal_start();
     }

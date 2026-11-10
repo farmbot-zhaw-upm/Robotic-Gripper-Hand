@@ -5,7 +5,7 @@
  */
 #include <stdbool.h>
 
-#define WIFI_AP_SSID  "ESP32_Configuracion"
+#define WIFI_AP_SSID  "ESP32_Config"
 
 /** NVS + pila TCP/IP + event loop + driver WiFi. Llamar UNA sola vez al arrancar. */
 void wifi_manager_init(void);

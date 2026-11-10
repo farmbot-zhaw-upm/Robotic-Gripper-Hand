@@ -32,13 +32,13 @@ static void event_handler(void *arg, esp_event_base_t event_base,
         if (s_retry_num < MAXIMUM_RETRY) {
             esp_wifi_connect();
             s_retry_num++;
-            ESP_LOGI(TAG, "Reintentando conectar al AP...");
+            ESP_LOGI(TAG, "Retrying connection to the AP...");
         } else {
             xEventGroupSetBits(s_wifi_event_group, WIFI_FAIL_BIT);
         }
     } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
-        ESP_LOGI(TAG, "IP conseguida:" IPSTR, IP2STR(&event->ip_info.ip));
+        ESP_LOGI(TAG, "Got IP:" IPSTR, IP2STR(&event->ip_info.ip));
         s_retry_num = 0;
         xEventGroupSetBits(s_wifi_event_group, WIFI_CONNECTED_BIT);
     }
@@ -93,7 +93,7 @@ bool wifi_manager_connect(const char *ssid, const char *password)
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
 
-    ESP_LOGI(TAG, "Conectando a SSID: %s...", ssid);
+    ESP_LOGI(TAG, "Connecting to SSID: %s...", ssid);
 
     EventBits_t bits = xEventGroupWaitBits(s_wifi_event_group,
                                            WIFI_CONNECTED_BIT | WIFI_FAIL_BIT,
@@ -107,7 +107,7 @@ bool wifi_manager_connect(const char *ssid, const char *password)
     if (bits & WIFI_CONNECTED_BIT) {
         return true;
     } else if (bits & WIFI_FAIL_BIT) {
-        ESP_LOGI(TAG, "Fallo al conectar a SSID: %s", ssid);
+        ESP_LOGI(TAG, "Failed to connect to SSID: %s", ssid);
         /* Solo se para la radio. No se hace esp_wifi_deinit(): hay que poder
          * reintentar con otra red o arrancar el modo AP despues. */
         esp_wifi_stop();
@@ -120,43 +120,43 @@ bool wifi_manager_connect(const char *ssid, const char *password)
 /* ---------------------------------------------------------------------- */
 bool wifi_manager_connect_saved(void)
 {
-    nvs_handle_t ficherowifi;
+    nvs_handle_t wifi_nvs;
     /* NVS_READONLY: aqui solo leemos */
-    esp_err_t err = nvs_open("WIFI", NVS_READONLY, &ficherowifi);
+    esp_err_t err = nvs_open("WIFI", NVS_READONLY, &wifi_nvs);
 
-    int32_t num_redes = 0;
-    bool conectado = false;
+    int32_t num_networks = 0;
+    bool connected = false;
 
     if (err == ESP_OK) {
-        nvs_get_i32(ficherowifi, "num_redes", &num_redes);
-        ESP_LOGI(TAG, "Se han encontrado %ld redes guardadas", (long)num_redes);
+        nvs_get_i32(wifi_nvs, "num_redes", &num_networks);
+        ESP_LOGI(TAG, "Found %ld saved networks", (long)num_networks);
 
-        for (int i = 0; i < num_redes && !conectado; i++) {
+        for (int i = 0; i < num_networks && !connected; i++) {
             char key_ssid[20];
             char key_pass[20];
             snprintf(key_ssid, sizeof(key_ssid), "ssid_%d", i);
             snprintf(key_pass, sizeof(key_pass), "pass_%d", i);
 
-            char ssid_leido[32] = "";
-            char pass_leida[64] = "";
-            size_t tamano_ssid = sizeof(ssid_leido);
-            size_t tamano_pass = sizeof(pass_leida);
+            char read_ssid[32] = "";
+            char read_pass[64] = "";
+            size_t ssid_size = sizeof(read_ssid);
+            size_t pass_size = sizeof(read_pass);
 
-            esp_err_t err_ssid = nvs_get_str(ficherowifi, key_ssid, ssid_leido, &tamano_ssid);
-            esp_err_t err_pass = nvs_get_str(ficherowifi, key_pass, pass_leida, &tamano_pass);
+            esp_err_t err_ssid = nvs_get_str(wifi_nvs, key_ssid, read_ssid, &ssid_size);
+            esp_err_t err_pass = nvs_get_str(wifi_nvs, key_pass, read_pass, &pass_size);
 
             if (err_ssid == ESP_OK && err_pass == ESP_OK) {
-                if (wifi_manager_connect(ssid_leido, pass_leida)) {
-                    conectado = true;
+                if (wifi_manager_connect(read_ssid, read_pass)) {
+                    connected = true;
                     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
                 }
             }
         }
 
-        nvs_close(ficherowifi);
+        nvs_close(wifi_nvs);
     }
 
-    return conectado;
+    return connected;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -182,5 +182,5 @@ void wifi_manager_start_ap(void)
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
 
-    ESP_LOGI(TAG, "Modo AP arrancado con exito. Red: %s", wifi_config.ap.ssid);
+    ESP_LOGI(TAG, "AP mode started successfully. Network: %s", wifi_config.ap.ssid);
 }

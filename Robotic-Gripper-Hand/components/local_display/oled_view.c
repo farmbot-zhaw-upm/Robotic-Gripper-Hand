@@ -5,11 +5,11 @@
 #include "oled_view.h"
 
 /* Dimensiones y margenes de la barra (en pixeles) */
-#define EJE_X_MAX   127
-#define MAR_X_IZQ   4
-#define MAR_X_DER   4
-#define MAR_Y_ARB   58
-#define MAR_Y_ABJ   27
+#define X_AXIS_MAX   127
+#define MARGIN_X_LEFT   4
+#define MARGIN_X_RIGHT   4
+#define MARGIN_Y_TOP   58
+#define MARGIN_Y_BOTTOM   27
 
 static SSD1306_t s_dev;
 
@@ -22,26 +22,26 @@ void oled_view_init(void)
 
 void oled_view_show_level(const char *label, int level, int max_level)
 {
-    char texto[16];
-    snprintf(texto, sizeof(texto), "%.3s:%1d", label, level);
-    ssd1306_display_text_x3(&s_dev, 0, texto, strlen(texto), false);
+    char text[16];
+    snprintf(text, sizeof(text), "%.3s:%1d", label, level);
+    ssd1306_display_text_x3(&s_dev, 0, text, strlen(text), false);
 
     if (max_level <= 0) {
         max_level = 1;
     }
 
-    int x_fin_pantalla = EJE_X_MAX - MAR_X_DER;
-    int ancho_barra    = x_fin_pantalla - MAR_X_IZQ;
-    int x_progreso     = MAR_X_IZQ + ((level * ancho_barra) / max_level);
+    int x_screen_end = X_AXIS_MAX - MARGIN_X_RIGHT;
+    int bar_width    = x_screen_end - MARGIN_X_LEFT;
+    int x_progress     = MARGIN_X_LEFT + ((level * bar_width) / max_level);
 
     /* Dibujamos la barra linea a linea, de arriba a abajo */
-    for (int y = MAR_Y_ABJ; y <= MAR_Y_ARB; y++) {
+    for (int y = MARGIN_Y_BOTTOM; y <= MARGIN_Y_TOP; y++) {
         /* Borramos la linea completa (negro = true) */
-        _ssd1306_line(&s_dev, MAR_X_IZQ, y, x_fin_pantalla, y, true);
+        _ssd1306_line(&s_dev, MARGIN_X_LEFT, y, x_screen_end, y, true);
 
         /* Pintamos el progreso (blanco = false) */
         if (level > 0) {
-            _ssd1306_line(&s_dev, MAR_X_IZQ, y, x_progreso, y, false);
+            _ssd1306_line(&s_dev, MARGIN_X_LEFT, y, x_progress, y, false);
         }
     }
 

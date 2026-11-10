@@ -19,24 +19,24 @@ static httpd_handle_t s_server = NULL;
 /* El navegador manda el formulario codificado (%XX y '+') y httpd_query_key_value no lo
  * decodifica. Sin esto una contrasena como "SBCwifi$" se guardaria como "SBCwifi%24".
  * Se decodifica sobre el mismo buffer. */
-static void decodificar_url(char *texto)
+static void url_decode(char *text)
 {
-    char *lectura = texto;
-    char *escritura = texto;
-    while (*lectura) {
-        if (*lectura == '%' && isxdigit((unsigned char)lectura[1]) &&
-            isxdigit((unsigned char)lectura[2])) {
-            char hex[3] = { lectura[1], lectura[2], '\0' };
-            *escritura++ = (char)strtol(hex, NULL, 16);
-            lectura += 3;
-        } else if (*lectura == '+') {
-            *escritura++ = ' ';
-            lectura++;
+    char *src = text;
+    char *dst = text;
+    while (*src) {
+        if (*src == '%' && isxdigit((unsigned char)src[1]) &&
+            isxdigit((unsigned char)src[2])) {
+            char hex[3] = { src[1], src[2], '\0' };
+            *dst++ = (char)strtol(hex, NULL, 16);
+            src += 3;
+        } else if (*src == '+') {
+            *dst++ = ' ';
+            src++;
         } else {
-            *escritura++ = *lectura++;
+            *dst++ = *src++;
         }
     }
-    *escritura = '\0';
+    *dst = '\0';
 }
 
 /* GET / : escanea redes y manda el formulario */
@@ -63,32 +63,32 @@ static esp_err_t get_handler_HTTP(httpd_req_t *req)
         }
         ESP_ERROR_CHECK(esp_wifi_scan_get_ap_records(&ap_count, ap_info));
     }
-    ESP_LOGI(TAG, "Escaneo completado. %d redes encontradas.", ap_count);
+    ESP_LOGI(TAG, "Scan completed. %d networks found.", ap_count);
 
     /* 2. Pagina a trozos (chunks) para no saturar la RAM */
     /* Trozo A: cabecera y apertura del formulario */
-    const char *cabecera =
+    const char *header =
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"></head><body>"
-        "<h1>Configurar ESP32</h1><form action=\"/guardar\" method=\"POST\">"
-        "<label>1. Elige tu red Wi-Fi:</label><br><select name=\"ssid\">";
-    httpd_resp_send_chunk(req, cabecera, HTTPD_RESP_USE_STRLEN);
+        "<h1>Configure ESP32</h1><form action=\"/save\" method=\"POST\">"
+        "<label>1. Choose your Wi-Fi network:</label><br><select name=\"ssid\">";
+    httpd_resp_send_chunk(req, header, HTTPD_RESP_USE_STRLEN);
 
     /* Trozo B: cada red como <option>, reciclando un buffer pequeno */
     for (int i = 0; i < ap_count; i++) {
-        char opcion[160];
-        snprintf(opcion, sizeof(opcion),
-                 "<option value=\"%s\">%s (Senal: %d)</option>",
+        char option[160];
+        snprintf(option, sizeof(option),
+                 "<option value=\"%s\">%s (Signal: %d)</option>",
                  (const char *)ap_info[i].ssid, (const char *)ap_info[i].ssid, ap_info[i].rssi);
-        httpd_resp_send_chunk(req, opcion, HTTPD_RESP_USE_STRLEN);
+        httpd_resp_send_chunk(req, option, HTTPD_RESP_USE_STRLEN);
     }
 
     /* Trozo C: campo contrasena y boton */
-    const char *pie =
-        "</select><br><br><label>2. Contrasena:</label><br>"
+    const char *footer =
+        "</select><br><br><label>2. Password:</label><br>"
         "<input type=\"password\" name=\"pass\"><br><br>"
-        "<input type=\"submit\" value=\"Conectar\"></form></body></html>";
-    httpd_resp_send_chunk(req, pie, HTTPD_RESP_USE_STRLEN);
+        "<input type=\"submit\" value=\"Connect\"></form></body></html>";
+    httpd_resp_send_chunk(req, footer, HTTPD_RESP_USE_STRLEN);
 
     /* Trozo D: vacio, avisa al navegador de que hemos terminado */
     httpd_resp_send_chunk(req, NULL, 0);
@@ -99,13 +99,13 @@ static esp_err_t get_handler_HTTP(httpd_req_t *req)
 }
 
 /* POST /guardar : guarda la red en NVS y reinicia */
-static esp_err_t guardar_post_handler(httpd_req_t *req)
+static esp_err_t save_post_handler(httpd_req_t *req)
 {
-    char datos_recibidos[128];
+    char received_data[128];
     /* truncamos si el cuerpo es mayor que el buffer */
-    size_t recv_size = MIN(req->content_len, sizeof(datos_recibidos) - 1);
+    size_t recv_size = MIN(req->content_len, sizeof(received_data) - 1);
 
-    int ret = httpd_req_recv(req, datos_recibidos, recv_size);
+    int ret = httpd_req_recv(req, received_data, recv_size);
     if (ret <= 0) {
         if (ret == HTTPD_SOCK_ERR_TIMEOUT) {
             httpd_resp_send_408(req);
@@ -113,40 +113,40 @@ static esp_err_t guardar_post_handler(httpd_req_t *req)
         return ESP_FAIL;
     }
 
-    datos_recibidos[ret] = '\0';
-    char ssid_nuevo[32] = {0};
-    char pass_nuevo[64] = {0};
-    httpd_query_key_value(datos_recibidos, "ssid", ssid_nuevo, sizeof(ssid_nuevo));
-    httpd_query_key_value(datos_recibidos, "pass", pass_nuevo, sizeof(pass_nuevo));
-    decodificar_url(ssid_nuevo);
-    decodificar_url(pass_nuevo);
+    received_data[ret] = '\0';
+    char new_ssid[32] = {0};
+    char new_pass[64] = {0};
+    httpd_query_key_value(received_data, "ssid", new_ssid, sizeof(new_ssid));
+    httpd_query_key_value(received_data, "pass", new_pass, sizeof(new_pass));
+    url_decode(new_ssid);
+    url_decode(new_pass);
 
     /* Guardar en NVS */
-    nvs_handle_t ficherowifi;
-    if (nvs_open("WIFI", NVS_READWRITE, &ficherowifi) == ESP_OK) {
-        int32_t num_redes = 0;
-        nvs_get_i32(ficherowifi, "num_redes", &num_redes);
+    nvs_handle_t wifi_nvs;
+    if (nvs_open("WIFI", NVS_READWRITE, &wifi_nvs) == ESP_OK) {
+        int32_t num_networks = 0;
+        nvs_get_i32(wifi_nvs, "num_redes", &num_networks);
 
         char key_ssid[20];
         char key_pass[20];
-        snprintf(key_ssid, sizeof(key_ssid), "ssid_%ld", (long)num_redes);
-        snprintf(key_pass, sizeof(key_pass), "pass_%ld", (long)num_redes);
+        snprintf(key_ssid, sizeof(key_ssid), "ssid_%ld", (long)num_networks);
+        snprintf(key_pass, sizeof(key_pass), "pass_%ld", (long)num_networks);
 
-        nvs_set_str(ficherowifi, key_ssid, ssid_nuevo);
-        nvs_set_str(ficherowifi, key_pass, pass_nuevo);
-        nvs_set_i32(ficherowifi, "num_redes", num_redes + 1);   /* una red mas */
-        nvs_commit(ficherowifi);
-        nvs_close(ficherowifi);
+        nvs_set_str(wifi_nvs, key_ssid, new_ssid);
+        nvs_set_str(wifi_nvs, key_pass, new_pass);
+        nvs_set_i32(wifi_nvs, "num_redes", num_networks + 1);   /* una red mas */
+        nvs_commit(wifi_nvs);
+        nvs_close(wifi_nvs);
 
-        ESP_LOGI(TAG, "Red guardada correctamente.");
+        ESP_LOGI(TAG, "Network saved successfully.");
     }
 
     /* Confirmacion al movil */
-    const char *respuesta =
+    const char *response =
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"></head>"
-        "<body><h1>Datos guardados</h1><p>El ESP32 se esta reiniciando para conectarse...</p></body></html>";
-    httpd_resp_send(req, respuesta, HTTPD_RESP_USE_STRLEN);
+        "<body><h1>Data saved</h1><p>The ESP32 is restarting to connect...</p></body></html>";
+    httpd_resp_send(req, response, HTTPD_RESP_USE_STRLEN);
 
     /* 2 s de margen para que el movil reciba la pagina, y reiniciamos */
     vTaskDelay(2000 / portTICK_PERIOD_MS);
@@ -163,7 +163,7 @@ esp_err_t wifi_portal_start(void)
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     esp_err_t err = httpd_start(&s_server, &config);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Error iniciando el servidor!");
+        ESP_LOGE(TAG, "Error starting the server!");
         s_server = NULL;
         return err;
     }
@@ -175,9 +175,9 @@ esp_err_t wifi_portal_start(void)
         .user_ctx = NULL
     };
     httpd_uri_t uri_post = {
-        .uri      = "/guardar",
+        .uri      = "/save",
         .method   = HTTP_POST,
-        .handler  = guardar_post_handler,
+        .handler  = save_post_handler,
         .user_ctx = NULL
     };
     httpd_register_uri_handler(s_server, &uri_get);

@@ -23,13 +23,13 @@
 
 static const char *TAG = "OTA";
 
-#define TOPIC_TELEMETRIA        "v2/t"            // = v1/devices/me/telemetry
+#define TOPIC_TELEMETRY        "v2/t"            // = v1/devices/me/telemetry
 #define TOPIC_ATTR_PUSH         "v2/a"            // = v1/devices/me/attributes (avisos de cambio)
 #define TOPIC_ATTR_REQUEST      "v2/a/req/"       // + id   = v1/devices/me/attributes/request/
 #define TOPIC_ATTR_RESPONSE     "v2/a/res/"       // + id   = v1/devices/me/attributes/response/
 #define TOPIC_ATTR_RESPONSE_SUB "v2/a/res/+"
 #define TOPIC_RPC_REQUEST       "v1/devices/me/rpc/request/"          // + id
-#define RPC_METODO_OTA          "checkFirmware"
+#define RPC_METHOD_OTA          "checkFirmware"
 #define TOPIC_FW_REQUEST        "v2/fw/request/"                      // + id + /chunk/ + n
 #define TOPIC_FW_RESPONSE       "v2/fw/response/"                     // + id + /chunk/ + n
 #define TOPIC_FW_RESPONSE_SUB   "v2/fw/response/+/chunk/+"
@@ -40,382 +40,382 @@ static const char *TAG = "OTA";
 // ---------------- Parámetros de la descarga ----------------
 #define OTA_CHUNK_SIZE        4096    // bytes por trozo (tamaño de un sector de flash)
 #define OTA_TIMEOUT_CHUNK_MS  10000   // espera máxima por cada trozo
-#define OTA_REINTENTOS        3       // veces que se pide un trozo antes de rendirse
+#define OTA_RETRIES        3       // veces que se pide un trozo antes de rendirse
 
-#define OTA_HORA_PROGRAMADA   12     // todos los días a las 03:00 (hora de Madrid)
-#define OTA_MINUTO_PROGRAMADO 10
+#define OTA_SCHEDULED_HOUR   12     // todos los días a las 03:00 (hora de Madrid)
+#define OTA_SCHEDULED_MINUTE 10
 // Madrid: CET UTC+1 en invierno y CEST UTC+2 en verano,
 // del último domingo de marzo al último domingo de octubre a las 03:00
-#define OTA_ZONA_HORARIA      "CET-1CEST,M3.5.0,M10.5.0/3"
-#define OTA_SERVIDOR_NTP      "pool.ntp.org"
-#define OTA_REVISION_HORA_MS  20000   // cada cuánto mira la tarea qué hora es
-#define OTA_ANIO_MINIMO_VALIDO 2025   // antes de sincronizar, el reloj marca 1970
+#define OTA_TIMEZONE      "CET-1CEST,M3.5.0,M10.5.0/3"
+#define OTA_NTP_SERVER      "pool.ntp.org"
+#define OTA_TIME_CHECK_MS  20000   // cada cuánto mira la tarea qué hora es
+#define OTA_MIN_VALID_YEAR 2025   // antes de sincronizar, el reloj marca 1970
 
-esp_mqtt_client_handle_t mqtt_obtener_cliente(void);
+esp_mqtt_client_handle_t mqtt_get_client(void);
 
 typedef struct {
-    char titulo[32];
+    char title[32];
     char version[32];
-    int  tamano;            // bytes
+    int  size;            // bytes
     char checksum[65];      // SHA-256 = 64 caracteres hex + '\0'
-    char algoritmo[16];
+    char algorithm[16];
 } fw_info_t;
 
-static fw_info_t fw_asignado;
-static fw_info_t fw_descarga;
-static esp_mqtt_client_handle_t cliente_mqtt = NULL;
-static bool pendiente_verificar = false;
-static char version_rechazada[32] = "";
-static int  id_peticion = 0;
-static int  id_peticion_fw = 0;
-static int  msg_id_suscripcion = -1;
+static fw_info_t fw_assigned;
+static fw_info_t fw_download;
+static esp_mqtt_client_handle_t ota_mqtt_client = NULL;
+static bool pending_verify = false;
+static char rejected_version[32] = "";
+static int  request_id = 0;
+static int  fw_request_id = 0;
+static int  subscription_msg_id = -1;
 
 // Comunicación entre el manejador MQTT (recibe) y la tarea OTA (escribe en flash)
-static volatile bool ota_en_curso = false;
-static volatile int  chunk_esperado = -1;      
-static volatile int  chunk_recibido_len = 0;
-static bool          recibiendo_chunk = false; 
+static volatile bool ota_in_progress = false;
+static volatile int  expected_chunk = -1;      
+static volatile int  received_chunk_len = 0;
+static bool          receiving_chunk = false; 
 static uint8_t       chunk_buf[OTA_CHUNK_SIZE];
 static SemaphoreHandle_t sem_chunk = NULL;
 static esp_pm_lock_handle_t lock_ota = NULL;
 
 // ---------------- Utilidades ----------------
-static void publicar_telemetria(const char *json)
+static void publish_telemetry(const char *json)
 {
-    esp_mqtt_client_publish(cliente_mqtt, TOPIC_TELEMETRIA, json, 0, 1, 0);
+    esp_mqtt_client_publish(ota_mqtt_client, TOPIC_TELEMETRY, json, 0, 1, 0);
 }
 
-static void publicar_version(void)
+static void publish_version(void)
 {
     const esp_app_desc_t *app = esp_app_get_description();
     char json[128];
     snprintf(json, sizeof(json),
              "{\"current_fw_title\":\"%s\",\"current_fw_version\":\"%s\"}",
              app->project_name, app->version);
-    publicar_telemetria(json);
-    ESP_LOGI(TAG, "Version enviada a ThingsBoard: %s", json);
+    publish_telemetry(json);
+    ESP_LOGI(TAG, "Version sent to ThingsBoard: %s", json);
 }
 
 // Informa del estado de la OTA. error puede ser NULL.
-static void publicar_estado(const char *estado, const char *error)
+static void publish_state(const char *state, const char *error)
 {
     char json[160];
     if (error != NULL) {
-        snprintf(json, sizeof(json), "{\"fw_state\":\"%s\",\"fw_error\":\"%s\"}", estado, error);
+        snprintf(json, sizeof(json), "{\"fw_state\":\"%s\",\"fw_error\":\"%s\"}", state, error);
     } else {
-        snprintf(json, sizeof(json), "{\"fw_state\":\"%s\"}", estado);
+        snprintf(json, sizeof(json), "{\"fw_state\":\"%s\"}", state);
     }
-    publicar_telemetria(json);
-    ESP_LOGI(TAG, "Estado enviado: %s", json);
+    publish_telemetry(json);
+    ESP_LOGI(TAG, "State sent: %s", json);
 }
 
 // ¿El topic recibido es exactamente 't'?  (event->topic NO acaba en '\0')
-static bool topic_es(esp_mqtt_event_handle_t ev, const char *t)
+static bool topic_is(esp_mqtt_event_handle_t ev, const char *t)
 {
     size_t n = strlen(t);
     return ev->topic_len == (int)n && strncmp(ev->topic, t, n) == 0;
 }
 
 // ¿El topic recibido empieza por 'prefijo'?
-static bool topic_empieza_por(esp_mqtt_event_handle_t ev, const char *prefijo)
+static bool topic_starts_with(esp_mqtt_event_handle_t ev, const char *prefix)
 {
-    size_t n = strlen(prefijo);
-    return ev->topic_len >= (int)n && strncmp(ev->topic, prefijo, n) == 0;
+    size_t n = strlen(prefix);
+    return ev->topic_len >= (int)n && strncmp(ev->topic, prefix, n) == 0;
 }
 
-static void copiar_texto(char *destino, size_t tam, const cJSON *item)
+static void copy_text(char *target, size_t size, const cJSON *item)
 {
     if (cJSON_IsString(item) && item->valuestring != NULL) {
-        snprintf(destino, tam, "%s", item->valuestring);
+        snprintf(target, size, "%s", item->valuestring);
     }
 }
 
 // Pide el trozo 'indice' y espera a que el manejador MQTT avise de que ha llegado.
-static bool pedir_y_esperar_chunk(int indice, int tam_esperado)
+static bool request_and_wait_chunk(int chunk_index, int expected_size)
 {
     char topic[64];
     char payload[12];
-    snprintf(topic, sizeof(topic), TOPIC_FW_REQUEST "%d/chunk/%d", id_peticion_fw, indice);
+    snprintf(topic, sizeof(topic), TOPIC_FW_REQUEST "%d/chunk/%d", fw_request_id, chunk_index);
     snprintf(payload, sizeof(payload), "%d", OTA_CHUNK_SIZE);   // TB: el payload es el tamaño del trozo
 
-    for (int intento = 1; intento <= OTA_REINTENTOS; intento++) {
+    for (int attempt = 1; attempt <= OTA_RETRIES; attempt++) {
         xSemaphoreTake(sem_chunk, 0);          // descartar avisos antiguos
-        chunk_esperado = indice;               // a partir de aquí el manejador acepta este trozo
-        esp_mqtt_client_publish(cliente_mqtt, topic, payload, 0, 0, 0);
+        expected_chunk = chunk_index;               // a partir de aquí el manejador acepta este trozo
+        esp_mqtt_client_publish(ota_mqtt_client, topic, payload, 0, 0, 0);
 
         if (xSemaphoreTake(sem_chunk, pdMS_TO_TICKS(OTA_TIMEOUT_CHUNK_MS)) == pdTRUE) {
-            if (chunk_recibido_len == tam_esperado) {
+            if (received_chunk_len == expected_size) {
                 return true;
             }
-            ESP_LOGW(TAG, "Trozo %d: llegaron %d bytes y esperaba %d (intento %d/%d)",
-                     indice, chunk_recibido_len, tam_esperado, intento, OTA_REINTENTOS);
+            ESP_LOGW(TAG, "Chunk %d: received %d bytes, expected %d (attempt %d/%d)",
+                     chunk_index, received_chunk_len, expected_size, attempt, OTA_RETRIES);
         } else {
-            ESP_LOGW(TAG, "Trozo %d: sin respuesta (intento %d/%d)",
-                     indice, intento, OTA_REINTENTOS);
+            ESP_LOGW(TAG, "Chunk %d: no response (attempt %d/%d)",
+                     chunk_index, attempt, OTA_RETRIES);
         }
     }
-    chunk_esperado = -1;
+    expected_chunk = -1;
     return false;
 }
 
-static void tarea_ota(void *arg)
+static void ota_task(void *arg)
 {
     const esp_app_desc_t *app = esp_app_get_description();
-    const esp_partition_t *destino = NULL;
+    const esp_partition_t *target = NULL;
     esp_ota_handle_t ota = 0;
-    bool ota_abierta = false;
+    bool ota_open = false;
     psa_hash_operation_t sha = PSA_HASH_OPERATION_INIT;
     uint8_t hash[32];
     size_t hash_len = 0;
     char hash_hex[65];
     const char *error = NULL;
-    wifi_ps_type_t ps_anterior = WIFI_PS_NONE;
+    wifi_ps_type_t prev_ps = WIFI_PS_NONE;
     int total_chunks = 0;
-    int ultimo_pct = 0;
+    int last_pct = 0;
 
-    ESP_LOGW(TAG, "===== INICIO OTA: %s -> %s (%d bytes) =====",
-             app->version, fw_descarga.version, fw_descarga.tamano);
+    ESP_LOGW(TAG, "===== OTA START: %s -> %s (%d bytes) =====",
+             app->version, fw_download.version, fw_download.size);
 
     // Rendimiento: sin light sleep y sin ahorro de energía del WiFi mientras dure la descarga
     if (lock_ota != NULL) {
         esp_pm_lock_acquire(lock_ota);
     }
-    esp_wifi_get_ps(&ps_anterior);
+    esp_wifi_get_ps(&prev_ps);
     esp_wifi_set_ps(WIFI_PS_NONE);
 
-    publicar_estado("DOWNLOADING", NULL);
+    publish_state("DOWNLOADING", NULL);
 
     // --- Comprobaciones previas ---
-    if (strcasecmp(fw_descarga.algoritmo, "SHA256") != 0) {
-        error = "algoritmo de checksum no soportado";
-        goto fallo;
+    if (strcasecmp(fw_download.algorithm, "SHA256") != 0) {
+        error = "unsupported checksum algorithm";
+        goto fail;
     }
-    destino = esp_ota_get_next_update_partition(NULL);   // la ranura que NO se está ejecutando
-    if (destino == NULL) {
-        error = "no hay particion OTA libre";
-        goto fallo;
+    target = esp_ota_get_next_update_partition(NULL);   // la ranura que NO se está ejecutando
+    if (target == NULL) {
+        error = "no free OTA partition";
+        goto fail;
     }
-    if (fw_descarga.tamano <= 0 || (uint32_t)fw_descarga.tamano > destino->size) {
-        error = "tamano de firmware invalido";
-        goto fallo;
+    if (fw_download.size <= 0 || (uint32_t)fw_download.size > target->size) {
+        error = "invalid firmware size";
+        goto fail;
     }
 
     // --- Preparar la escritura (borra los sectores necesarios: tarda unos segundos) ---
-    ESP_LOGI(TAG, "Destino: '%s' (0x%08" PRIx32 "). Borrando flash...",
-             destino->label, destino->address);
-    if (esp_ota_begin(destino, fw_descarga.tamano, &ota) != ESP_OK) {
-        error = "esp_ota_begin fallo";
-        goto fallo;
+    ESP_LOGI(TAG, "Target: '%s' (0x%08" PRIx32 "). Erasing flash...",
+             target->label, target->address);
+    if (esp_ota_begin(target, fw_download.size, &ota) != ESP_OK) {
+        error = "esp_ota_begin failed";
+        goto fail;
     }
-    ota_abierta = true;
+    ota_open = true;
 
     if (psa_hash_setup(&sha, PSA_ALG_SHA_256) != PSA_SUCCESS) {
-        error = "no se pudo iniciar el calculo SHA-256";
-        goto fallo;
+        error = "could not start the SHA-256 computation";
+        goto fail;
     }
 
     // --- Descargar trozo a trozo ---
-    total_chunks = (fw_descarga.tamano + OTA_CHUNK_SIZE - 1) / OTA_CHUNK_SIZE;
-    ESP_LOGI(TAG, "Descargando %d trozos de %d bytes...", total_chunks, OTA_CHUNK_SIZE);
+    total_chunks = (fw_download.size + OTA_CHUNK_SIZE - 1) / OTA_CHUNK_SIZE;
+    ESP_LOGI(TAG, "Downloading %d chunks of %d bytes...", total_chunks, OTA_CHUNK_SIZE);
 
     for (int i = 0; i < total_chunks; i++) {
-        int esperado = fw_descarga.tamano - i * OTA_CHUNK_SIZE;   // el último puede ser menor
-        if (esperado > OTA_CHUNK_SIZE) {
-            esperado = OTA_CHUNK_SIZE;
+        int expected = fw_download.size - i * OTA_CHUNK_SIZE;   // el último puede ser menor
+        if (expected > OTA_CHUNK_SIZE) {
+            expected = OTA_CHUNK_SIZE;
         }
 
-        if (!pedir_y_esperar_chunk(i, esperado)) {
-            error = "no se pudo descargar un trozo";
-            goto fallo;
+        if (!request_and_wait_chunk(i, expected)) {
+            error = "could not download a chunk";
+            goto fail;
         }
-        if (esp_ota_write(ota, chunk_buf, esperado) != ESP_OK) {
-            error = "esp_ota_write fallo";
-            goto fallo;
+        if (esp_ota_write(ota, chunk_buf, expected) != ESP_OK) {
+            error = "esp_ota_write failed";
+            goto fail;
         }
-        psa_hash_update(&sha, chunk_buf, esperado);
+        psa_hash_update(&sha, chunk_buf, expected);
 
         int pct = (i + 1) * 100 / total_chunks;
-        if (pct >= ultimo_pct + 10 || i == total_chunks - 1) {
-            ESP_LOGI(TAG, "Descargado %3d%% (%d/%d trozos)", pct, i + 1, total_chunks);
-            ultimo_pct = pct;
+        if (pct >= last_pct + 10 || i == total_chunks - 1) {
+            ESP_LOGI(TAG, "Downloaded %3d%% (%d/%d chunks)", pct, i + 1, total_chunks);
+            last_pct = pct;
         }
     }
-    publicar_estado("DOWNLOADED", NULL);
+    publish_state("DOWNLOADED", NULL);
 
     // --- Verificar la huella SHA-256 contra la que calculó ThingsBoard ---
     if (psa_hash_finish(&sha, hash, sizeof(hash), &hash_len) != PSA_SUCCESS || hash_len != 32) {
-        error = "no se pudo terminar el calculo SHA-256";
-        goto fallo;
+        error = "could not finish the SHA-256 computation";
+        goto fail;
     }
     for (int i = 0; i < 32; i++) {
         sprintf(&hash_hex[i * 2], "%02x", hash[i]);
     }
-    if (strcasecmp(hash_hex, fw_descarga.checksum) != 0) {
-        ESP_LOGE(TAG, "SHA-256 calculado: %s", hash_hex);
-        ESP_LOGE(TAG, "SHA-256 esperado:  %s", fw_descarga.checksum);
-        error = "checksum SHA-256 no coincide";
-        goto fallo;
+    if (strcasecmp(hash_hex, fw_download.checksum) != 0) {
+        ESP_LOGE(TAG, "SHA-256 computed: %s", hash_hex);
+        ESP_LOGE(TAG, "SHA-256 expected: %s", fw_download.checksum);
+        error = "SHA-256 checksum mismatch";
+        goto fail;
     }
-    ESP_LOGI(TAG, "SHA-256 correcto: %s", hash_hex);
-    publicar_estado("VERIFIED", NULL);
+    ESP_LOGI(TAG, "SHA-256 correct: %s", hash_hex);
+    publish_state("VERIFIED", NULL);
 
     // Cerrar, comprobar la imagen y elegirla para el próximo arranque
-    ota_abierta = false;                       // esp_ota_end libera el handle pase lo que pase
+    ota_open = false;                       // esp_ota_end libera el handle pase lo que pase
     if (esp_ota_end(ota) != ESP_OK) {
-        error = "la imagen descargada no es valida";
-        goto fallo;
+        error = "the downloaded image is not valid";
+        goto fail;
     }
 
-    if (esp_ota_set_boot_partition(destino) != ESP_OK) {
-        error = "no se pudo cambiar la particion de arranque";
-        goto fallo;
+    if (esp_ota_set_boot_partition(target) != ESP_OK) {
+        error = "could not change the boot partition";
+        goto fail;
     }
 
-    publicar_estado("UPDATING", NULL);
-    ESP_LOGW(TAG, "===== OTA COMPLETADA. Reiniciando en 3 s para arrancar la %s =====",
-             fw_descarga.version);
+    publish_state("UPDATING", NULL);
+    ESP_LOGW(TAG, "===== OTA COMPLETED. Restarting in 3 s to boot %s =====",
+             fw_download.version);
     vTaskDelay(pdMS_TO_TICKS(3000));           // margen para que salgan los mensajes MQTT
     esp_restart();                             // no vuelve
 
-fallo:
-    ESP_LOGE(TAG, "===== OTA FALLIDA: %s =====", error);
-    if (ota_abierta) {
+fail:
+    ESP_LOGE(TAG, "===== OTA FAILED: %s =====", error);
+    if (ota_open) {
         esp_ota_abort(ota);                    // descarta lo escrito; seguimos con la versión actual
     }
     psa_hash_abort(&sha);
-    publicar_estado("FAILED", error);
+    publish_state("FAILED", error);
 
-    esp_wifi_set_ps(ps_anterior);
+    esp_wifi_set_ps(prev_ps);
     if (lock_ota != NULL) {
         esp_pm_lock_release(lock_ota);
     }
-    ota_en_curso = false;
+    ota_in_progress = false;
     vTaskDelete(NULL);
 }
 
-static void iniciar_descarga(void)
+static void start_download(void)
 {
-    if (ota_en_curso) {
+    if (ota_in_progress) {
         return;
     }
-    fw_descarga = fw_asignado;                 // copia: no cambia aunque llegue otro aviso
-    id_peticion_fw++;
-    ota_en_curso = true;
+    fw_download = fw_assigned;                 // copia: no cambia aunque llegue otro aviso
+    fw_request_id++;
+    ota_in_progress = true;
 
     // Tarea propia: escribir en flash es lento y no debe bloquear la tarea de MQTT
-    if (xTaskCreate(tarea_ota, "ota", 8192, NULL, 5, NULL) != pdPASS) {
-        ota_en_curso = false;
-        ESP_LOGE(TAG, "No hay memoria para crear la tarea OTA");
-        publicar_estado("FAILED", "sin memoria para la tarea OTA");
+    if (xTaskCreate(ota_task, "ota", 8192, NULL, 5, NULL) != pdPASS) {
+        ota_in_progress = false;
+        ESP_LOGE(TAG, "Not enough memory to create the OTA task");
+        publish_state("FAILED", "no memory for the OTA task");
     }
 }
 
 // Pide a ThingsBoard el firmware asignado.
 // La usan los tres disparadores: arranque, hora programada y botón.
 // 'motivo' solo sirve para el log: así se ve qué disparador la ha llamado.
-static void ota_solicitar_info(const char *motivo)
+static void ota_request_info(const char *reason)
 {
     char topic[64];
-    snprintf(topic, sizeof(topic), TOPIC_ATTR_REQUEST "%d", ++id_peticion);
-    esp_mqtt_client_publish(cliente_mqtt, topic,
+    snprintf(topic, sizeof(topic), TOPIC_ATTR_REQUEST "%d", ++request_id);
+    esp_mqtt_client_publish(ota_mqtt_client, topic,
                             "{\"sharedKeys\":\"" FW_KEYS "\"}", 0, 1, 0);
-    ESP_LOGI(TAG, "[%s] Pidiendo a ThingsBoard el firmware asignado (peticion %d)",
-             motivo, id_peticion);
+    ESP_LOGI(TAG, "[%s] Requesting the assigned firmware from ThingsBoard (request %d)",
+             reason, request_id);
 }
 
 // Compara lo asignado con lo que llevamos y decide.
-static void decidir_actualizacion(void)
+static void decide_update(void)
 {
     const esp_app_desc_t *app = esp_app_get_description();
 
-    if (ota_en_curso) {
-        ESP_LOGI(TAG, "Ya hay una actualizacion en curso.");
+    if (ota_in_progress) {
+        ESP_LOGI(TAG, "An update is already in progress.");
         return;
     }
-    if (fw_asignado.titulo[0] == '\0' || fw_asignado.version[0] == '\0') {
-        ESP_LOGI(TAG, "No hay firmware asignado en ThingsBoard. Nada que hacer.");
-        return;
-    }
-
-    ESP_LOGI(TAG, "Asignado: '%s' v%s (%d bytes, %s)",
-             fw_asignado.titulo, fw_asignado.version,
-             fw_asignado.tamano, fw_asignado.algoritmo);
-
-    if (strcmp(fw_asignado.titulo, app->project_name) != 0) {
-        ESP_LOGE(TAG, "El paquete es para '%s' y yo soy '%s'. Se rechaza.",
-                 fw_asignado.titulo, app->project_name);
-        publicar_estado("FAILED", "fw_title no coincide con el proyecto");
+    if (fw_assigned.title[0] == '\0' || fw_assigned.version[0] == '\0') {
+        ESP_LOGI(TAG, "No firmware assigned in ThingsBoard. Nothing to do.");
         return;
     }
 
-    if (strcmp(fw_asignado.version, app->version) == 0) {
-        ESP_LOGI(TAG, "Ya llevo la version asignada (%s). No hace falta actualizar.",
+    ESP_LOGI(TAG, "Assigned: '%s' v%s (%d bytes, %s)",
+             fw_assigned.title, fw_assigned.version,
+             fw_assigned.size, fw_assigned.algorithm);
+
+    if (strcmp(fw_assigned.title, app->project_name) != 0) {
+        ESP_LOGE(TAG, "The package is for '%s' and I am '%s'. Rejected.",
+                 fw_assigned.title, app->project_name);
+        publish_state("FAILED", "fw_title does not match the project");
+        return;
+    }
+
+    if (strcmp(fw_assigned.version, app->version) == 0) {
+        ESP_LOGI(TAG, "Already running the assigned version (%s). No update needed.",
                  app->version);
-        publicar_estado("UPDATED", NULL);
+        publish_state("UPDATED", NULL);
         return;
     }
 
     // Evita un bucle infinito: si esa versión ya falló (rollback), no se vuelve a instalar
-    if (version_rechazada[0] != '\0' && strcmp(fw_asignado.version, version_rechazada) == 0) {
-        ESP_LOGE(TAG, "La version %s ya fallo antes (rollback). No se reintenta.",
-                 version_rechazada);
-        publicar_estado("FAILED", "la version asignada fallo al arrancar (rollback)");
+    if (rejected_version[0] != '\0' && strcmp(fw_assigned.version, rejected_version) == 0) {
+        ESP_LOGE(TAG, "Version %s already failed before (rollback). Not retrying.",
+                 rejected_version);
+        publish_state("FAILED", "the assigned version failed to boot (rollback)");
         return;
     }
 
-    ESP_LOGW(TAG, ">>> HAY ACTUALIZACION: %s -> %s", app->version, fw_asignado.version);
-    iniciar_descarga();
+    ESP_LOGW(TAG, ">>> UPDATE AVAILABLE: %s -> %s", app->version, fw_assigned.version);
+    start_download();
 }
 
 // Respuesta a nuestra petición: fw_title,fw_version...
-static void procesar_respuesta_atributos(const char *datos, int len)
+static void process_attributes_response(const char *data, int len)
 {
-    cJSON *raiz = cJSON_ParseWithLength(datos, len);
-    if (raiz == NULL) {
-        ESP_LOGE(TAG, "Respuesta de atributos no es JSON valido");
+    cJSON *root = cJSON_ParseWithLength(data, len);
+    if (root == NULL) {
+        ESP_LOGE(TAG, "Attributes response is not valid JSON");
         return;
     }
 
-    memset(&fw_asignado, 0, sizeof(fw_asignado));     // empezamos de cero
-    const cJSON *shared = cJSON_GetObjectItemCaseSensitive(raiz, "shared");
+    memset(&fw_assigned, 0, sizeof(fw_assigned));     // empezamos de cero
+    const cJSON *shared = cJSON_GetObjectItemCaseSensitive(root, "shared");
     if (cJSON_IsObject(shared)) {
-        copiar_texto(fw_asignado.titulo,    sizeof(fw_asignado.titulo),
+        copy_text(fw_assigned.title,    sizeof(fw_assigned.title),
                      cJSON_GetObjectItemCaseSensitive(shared, "fw_title"));
-        copiar_texto(fw_asignado.version,   sizeof(fw_asignado.version),
+        copy_text(fw_assigned.version,   sizeof(fw_assigned.version),
                      cJSON_GetObjectItemCaseSensitive(shared, "fw_version"));
-        copiar_texto(fw_asignado.checksum,  sizeof(fw_asignado.checksum),
+        copy_text(fw_assigned.checksum,  sizeof(fw_assigned.checksum),
                      cJSON_GetObjectItemCaseSensitive(shared, "fw_checksum"));
-        copiar_texto(fw_asignado.algoritmo, sizeof(fw_asignado.algoritmo),
+        copy_text(fw_assigned.algorithm, sizeof(fw_assigned.algorithm),
                      cJSON_GetObjectItemCaseSensitive(shared, "fw_checksum_algorithm"));
 
-        const cJSON *tam = cJSON_GetObjectItemCaseSensitive(shared, "fw_size");
-        if (cJSON_IsNumber(tam)) {
-            fw_asignado.tamano = tam->valueint;
+        const cJSON *size = cJSON_GetObjectItemCaseSensitive(shared, "fw_size");
+        if (cJSON_IsNumber(size)) {
+            fw_assigned.size = size->valueint;
         }
     }
-    cJSON_Delete(raiz);
+    cJSON_Delete(root);
 
-    decidir_actualizacion();
+    decide_update();
 }
 
 // RPC de ThingsBoard: {"method":"checkFirmware","params":...}
 // Si el método es otro (por ejemplo setPowerSave del Hito 5) se ignora: lo atiende mqtt_main.c
-static void procesar_rpc(const char *datos, int len)
+static void process_rpc(const char *data, int len)
 {
-    cJSON *raiz = cJSON_ParseWithLength(datos, len);
-    if (raiz == NULL) {
+    cJSON *root = cJSON_ParseWithLength(data, len);
+    if (root == NULL) {
         return;
     }
-    const cJSON *metodo = cJSON_GetObjectItemCaseSensitive(raiz, "method");
-    if (cJSON_IsString(metodo) && strcmp(metodo->valuestring, RPC_METODO_OTA) == 0) {
-        ESP_LOGW(TAG, "Boton del dashboard pulsado (RPC '%s')", RPC_METODO_OTA);
-        ota_solicitar_info("BOTON");
+    const cJSON *method = cJSON_GetObjectItemCaseSensitive(root, "method");
+    if (cJSON_IsString(method) && strcmp(method->valuestring, RPC_METHOD_OTA) == 0) {
+        ESP_LOGW(TAG, "Dashboard button pressed (RPC '%s')", RPC_METHOD_OTA);
+        ota_request_info("BUTTON");
     }
-    cJSON_Delete(raiz);
+    cJSON_Delete(root);
 }
 
 // Primer fragmento de un mensaje v2/fw/response/<id>/chunk/<n>
-static void empezar_chunk(esp_mqtt_event_handle_t ev)
+static void begin_chunk(esp_mqtt_event_handle_t ev)
 {
     char topic[80];
     int n = ev->topic_len < (int)sizeof(topic) - 1 ? ev->topic_len : (int)sizeof(topic) - 1;
@@ -423,25 +423,25 @@ static void empezar_chunk(esp_mqtt_event_handle_t ev)
     topic[n] = '\0';
 
     const char *p = strstr(topic, "/chunk/");
-    int indice = (p != NULL) ? atoi(p + strlen("/chunk/")) : -1;
+    int chunk_index = (p != NULL) ? atoi(p + strlen("/chunk/")) : -1;
 
-    if (indice != chunk_esperado || ev->total_data_len > OTA_CHUNK_SIZE) {
-        ESP_LOGW(TAG, "Trozo %d inesperado o demasiado grande (%d bytes). Se ignora.",
-                 indice, ev->total_data_len);
+    if (chunk_index != expected_chunk || ev->total_data_len > OTA_CHUNK_SIZE) {
+        ESP_LOGW(TAG, "Chunk %d unexpected or too large (%d bytes). Ignored.",
+                 chunk_index, ev->total_data_len);
         return;
     }
-    recibiendo_chunk = true;
+    receiving_chunk = true;
 }
 
 // Copia un fragmento. Si el mensaje no cabía en el buffer de MQTT llega en varios.
-static void copiar_fragmento_chunk(esp_mqtt_event_handle_t ev)
+static void copy_chunk_fragment(esp_mqtt_event_handle_t ev)
 {
     memcpy(chunk_buf + ev->current_data_offset, ev->data, ev->data_len);
 
     if (ev->current_data_offset + ev->data_len >= ev->total_data_len) {   // último fragmento
-        recibiendo_chunk = false;
-        chunk_recibido_len = ev->total_data_len;
-        chunk_esperado = -1;                   // no aceptar duplicados de este trozo
+        receiving_chunk = false;
+        received_chunk_len = ev->total_data_len;
+        expected_chunk = -1;                   // no aceptar duplicados de este trozo
         xSemaphoreGive(sem_chunk);             // despertar a la tarea OTA
     }
 }
@@ -456,40 +456,40 @@ static void ota_mqtt_handler(void *arg, esp_event_base_t base,
 
     case MQTT_EVENT_CONNECTED:
         // Rollback: si el firmware estaba a prueba, se valida
-        if (pendiente_verificar) {
+        if (pending_verify) {
             if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
-                ESP_LOGI(TAG, "MQTT conectado -> firmware VALIDADO. Rollback cancelado.");
-                pendiente_verificar = false;
+                ESP_LOGI(TAG, "MQTT connected -> firmware VALIDATED. Rollback cancelled.");
+                pending_verify = false;
             } else {
-                ESP_LOGE(TAG, "No se pudo validar el firmware");
+                ESP_LOGE(TAG, "Could not validate the firmware");
             }
         }
         //Informar de la versión 
-        publicar_version();
+        publish_version();
 
         // 3) Suscribirse ANTES de preguntar
-        esp_mqtt_client_subscribe(cliente_mqtt, TOPIC_ATTR_PUSH, 1);
-        esp_mqtt_client_subscribe(cliente_mqtt, TOPIC_FW_RESPONSE_SUB, 1);
-        msg_id_suscripcion = esp_mqtt_client_subscribe(cliente_mqtt, TOPIC_ATTR_RESPONSE_SUB, 1);
+        esp_mqtt_client_subscribe(ota_mqtt_client, TOPIC_ATTR_PUSH, 1);
+        esp_mqtt_client_subscribe(ota_mqtt_client, TOPIC_FW_RESPONSE_SUB, 1);
+        subscription_msg_id = esp_mqtt_client_subscribe(ota_mqtt_client, TOPIC_ATTR_RESPONSE_SUB, 1);
         break;
 
     case MQTT_EVENT_SUBSCRIBED:
         // Cuando TB confirma la suscripción a las respuestas, preguntamos (= COMPROBACIÓN AL ARRANCAR)
-        if (event->msg_id == msg_id_suscripcion) {
-            ota_solicitar_info("ARRANQUE");
+        if (event->msg_id == subscription_msg_id) {
+            ota_request_info("BOOT");
         }
         break;
 
     case MQTT_EVENT_DATA:
         // Al empezar un mensaje nuevo, es un trozo de firmware?
         if (event->current_data_offset == 0) {
-            recibiendo_chunk = false;
-            if (topic_empieza_por(event, TOPIC_FW_RESPONSE)) {
-                empezar_chunk(event);
+            receiving_chunk = false;
+            if (topic_starts_with(event, TOPIC_FW_RESPONSE)) {
+                begin_chunk(event);
             }
         }
-        if (recibiendo_chunk) {
-            copiar_fragmento_chunk(event);
+        if (receiving_chunk) {
+            copy_chunk_fragment(event);
             break;
         }
 
@@ -497,15 +497,15 @@ static void ota_mqtt_handler(void *arg, esp_event_base_t base,
         if (event->current_data_offset != 0 || event->data_len != event->total_data_len) {
             break;
         }
-        if (topic_empieza_por(event, TOPIC_ATTR_RESPONSE)) {
-            procesar_respuesta_atributos(event->data, event->data_len);
-        } else if (topic_empieza_por(event, TOPIC_RPC_REQUEST)) {
-            procesar_rpc(event->data, event->data_len);         
-        } else if (topic_es(event, TOPIC_ATTR_PUSH)) {
-            ESP_LOGI(TAG, "ThingsBoard avisa de un cambio en los atributos: %.*s",
+        if (topic_starts_with(event, TOPIC_ATTR_RESPONSE)) {
+            process_attributes_response(event->data, event->data_len);
+        } else if (topic_starts_with(event, TOPIC_RPC_REQUEST)) {
+            process_rpc(event->data, event->data_len);         
+        } else if (topic_is(event, TOPIC_ATTR_PUSH)) {
+            ESP_LOGI(TAG, "ThingsBoard reports an attributes change: %.*s",
                      event->data_len, event->data);
-            ESP_LOGI(TAG, "Se aplicara al reiniciar, a las %02d:%02d o al pulsar el boton.",
-                     OTA_HORA_PROGRAMADA, OTA_MINUTO_PROGRAMADO);
+            ESP_LOGI(TAG, "It will be applied on restart, at %02d:%02d or when the button is pressed.",
+                     OTA_SCHEDULED_HOUR, OTA_SCHEDULED_MINUTE);
         }
         break;
 
@@ -515,86 +515,86 @@ static void ota_mqtt_handler(void *arg, esp_event_base_t base,
 }
 
 // Se llama cada vez que SNTP ajusta el reloj (al arrancar y luego cada hora)
-static void hora_sincronizada(struct timeval *tv)
+static void time_synced(struct timeval *tv)
 {
     struct tm t;
-    char texto[32];
+    char text[32];
     localtime_r(&tv->tv_sec, &t);
-    strftime(texto, sizeof(texto), "%d/%m/%Y %H:%M:%S", &t);
-    ESP_LOGI(TAG, "Hora sincronizada por SNTP: %s", texto);
+    strftime(text, sizeof(text), "%d/%m/%Y %H:%M:%S", &t);
+    ESP_LOGI(TAG, "Time synchronized by SNTP: %s", text);
 }
 
-static void iniciar_reloj(void)
+static void start_clock(void)
 {
     // Zona horaria: convierte la hora UTC que da SNTP a la hora de Madrid (con horario de verano)
-    setenv("TZ", OTA_ZONA_HORARIA, 1);
+    setenv("TZ", OTA_TIMEZONE, 1);
     tzset();
 
     // SNTP pide la hora a un servidor de Internet en segundo plano y la vuelve a pedir cada hora
-    esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG(OTA_SERVIDOR_NTP);
-    config.sync_cb = hora_sincronizada;
+    esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG(OTA_NTP_SERVER);
+    config.sync_cb = time_synced;
     if (esp_netif_sntp_init(&config) != ESP_OK) {
-        ESP_LOGE(TAG, "No se pudo iniciar SNTP: la actualizacion programada no funcionara");
+        ESP_LOGE(TAG, "Could not start SNTP: the scheduled update will not work");
     }
 }
 
 // Tarea que mira la hora cada 20 s y lanza la comprobación una vez al día
-static void tarea_programada(void *arg)
+static void scheduled_task(void *arg)
 {
-    int ultimo_dia = -1;    // día del año (0-365) en que ya se hizo la comprobación
+    int last_day = -1;    // día del año (0-365) en que ya se hizo la comprobación
 
-    ESP_LOGI(TAG, "Actualizacion programada: todos los dias a las %02d:%02d",
-             OTA_HORA_PROGRAMADA, OTA_MINUTO_PROGRAMADO);
+    ESP_LOGI(TAG, "Scheduled update: every day at %02d:%02d",
+             OTA_SCHEDULED_HOUR, OTA_SCHEDULED_MINUTE);
 
     while (1) {
-        time_t ahora = time(NULL);
+        time_t now = time(NULL);
         struct tm t;
-        localtime_r(&ahora, &t);
+        localtime_r(&now, &t);
 
-        bool hora_valida = (t.tm_year + 1900) >= OTA_ANIO_MINIMO_VALIDO;
-        bool es_la_hora  = (t.tm_hour == OTA_HORA_PROGRAMADA &&
-                            t.tm_min  == OTA_MINUTO_PROGRAMADO);
+        bool time_valid = (t.tm_year + 1900) >= OTA_MIN_VALID_YEAR;
+        bool is_time  = (t.tm_hour == OTA_SCHEDULED_HOUR &&
+                            t.tm_min  == OTA_SCHEDULED_MINUTE);
 
-        if (hora_valida && es_la_hora && t.tm_yday != ultimo_dia) {
-            ultimo_dia = t.tm_yday;           // no repetir hasta mañana
-            ESP_LOGW(TAG, "Son las %02d:%02d: comprobacion PROGRAMADA de firmware",
+        if (time_valid && is_time && t.tm_yday != last_day) {
+            last_day = t.tm_yday;           // no repetir hasta mañana
+            ESP_LOGW(TAG, "It is %02d:%02d: SCHEDULED firmware check",
                      t.tm_hour, t.tm_min);
-            ota_solicitar_info("PROGRAMADA");
+            ota_request_info("SCHEDULED");
         }
-        vTaskDelay(pdMS_TO_TICKS(OTA_REVISION_HORA_MS));
+        vTaskDelay(pdMS_TO_TICKS(OTA_TIME_CHECK_MS));
     }
 }
 
 // ---------------- API pública ----------------
-void ota_iniciar(void)
+void ota_start(void)
 {
     const esp_app_desc_t *app = esp_app_get_description();
     const esp_partition_t *running = esp_ota_get_running_partition();
 
     ESP_LOGI(TAG, "Firmware '%s' version '%s'", app->project_name, app->version);
-    ESP_LOGI(TAG, "Ejecutando desde '%s' (0x%08" PRIx32 ")", running->label, running->address);
+    ESP_LOGI(TAG, "Running from '%s' (0x%08" PRIx32 ")", running->label, running->address);
 
-    esp_ota_img_states_t estado;
-    if (esp_ota_get_state_partition(running, &estado) == ESP_OK) {
-        if (estado == ESP_OTA_IMG_PENDING_VERIFY) {
-            pendiente_verificar = true;
-            ESP_LOGW(TAG, "Firmware nuevo A PRUEBA: se validara al conectar MQTT. "
-                          "Si se reinicia antes, se volvera a la version anterior.");
+    esp_ota_img_states_t state;
+    if (esp_ota_get_state_partition(running, &state) == ESP_OK) {
+        if (state == ESP_OTA_IMG_PENDING_VERIFY) {
+            pending_verify = true;
+            ESP_LOGW(TAG, "New firmware ON TRIAL: it will be validated when MQTT connects. "
+                          "If it restarts before that, it will roll back to the previous version.");
         } else {
-            ESP_LOGI(TAG, "Estado OTA: %d (2 = valido)", estado);
+            ESP_LOGI(TAG, "OTA state: %d (2 = valid)", state);
         }
     } else {
-        ESP_LOGI(TAG, "Firmware grabado por USB (sin estado OTA)");
+        ESP_LOGI(TAG, "Firmware flashed over USB (no OTA state)");
     }
 
     // ¿Venimos de un rollback? Apuntamos qué versión falló para no reinstalarla
-    const esp_partition_t *invalida = esp_ota_get_last_invalid_partition();
-    if (invalida != NULL) {
+    const esp_partition_t *invalid = esp_ota_get_last_invalid_partition();
+    if (invalid != NULL) {
         esp_app_desc_t desc;
-        if (esp_ota_get_partition_description(invalida, &desc) == ESP_OK) {
-            snprintf(version_rechazada, sizeof(version_rechazada), "%s", desc.version);
-            ESP_LOGW(TAG, "ROLLBACK detectado: la version %s no arranco bien y se volvio a esta",
-                     version_rechazada);
+        if (esp_ota_get_partition_description(invalid, &desc) == ESP_OK) {
+            snprintf(rejected_version, sizeof(rejected_version), "%s", desc.version);
+            ESP_LOGW(TAG, "ROLLBACK detected: version %s did not boot correctly and this one was restored",
+                     rejected_version);
         }
     }
 
@@ -605,17 +605,17 @@ void ota_iniciar(void)
         lock_ota = NULL;                       // sin gestión de energía: no hace falta
     }
 
-    cliente_mqtt = mqtt_obtener_cliente();
-    if (cliente_mqtt == NULL) {
-        ESP_LOGE(TAG, "Cliente MQTT no creado; llama a ota_iniciar() tras mqtt_app_start()");
+    ota_mqtt_client = mqtt_get_client();
+    if (ota_mqtt_client == NULL) {
+        ESP_LOGE(TAG, "MQTT client not created; call ota_start() after mqtt_app_start()");
         return;
     }
     // Escuchamos TODOS los eventos (conexión, suscripción y datos)
-    esp_mqtt_client_register_event(cliente_mqtt, ESP_EVENT_ANY_ID, ota_mqtt_handler, NULL);
+    esp_mqtt_client_register_event(ota_mqtt_client, ESP_EVENT_ANY_ID, ota_mqtt_handler, NULL);
 
     //reloj y tarea de la actualización programada
-    iniciar_reloj();
-    if (xTaskCreate(tarea_programada, "ota_prog", 4096, NULL, 3, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "No se pudo crear la tarea de actualizacion programada");
+    start_clock();
+    if (xTaskCreate(scheduled_task, "ota_sched", 4096, NULL, 3, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "Could not create the scheduled update task");
     }
 }

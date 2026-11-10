@@ -19,7 +19,7 @@ esp_err_t power_mgmt_start(void)
 
     esp_err_t err = esp_pm_configure(&pm_config);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "esp_pm_configure fallo: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "esp_pm_configure failed: %s", esp_err_to_name(err));
         return err;
     }
 

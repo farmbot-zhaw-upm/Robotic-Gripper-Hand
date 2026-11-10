@@ -1,3 +1,3 @@
 #pragma once
 
-void ota_iniciar(void);
+void ota_start(void);

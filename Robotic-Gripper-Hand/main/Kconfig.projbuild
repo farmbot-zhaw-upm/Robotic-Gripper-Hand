@@ -17,6 +17,9 @@ menu "Robotic arm project"
 
         config APP_MODE_TEST_PORTAL
             bool "Test: WiFi portal only (AP + web server)"
+
+        config APP_MODE_TEST_UART
+            bool "Test: UART reception only (logs received bytes)"
     endchoice
 
 endmenu

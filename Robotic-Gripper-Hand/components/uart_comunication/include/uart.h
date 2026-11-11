@@ -1,0 +1,8 @@
+#pragma once
+
+/* Configures UART0 (TX 43 / RX 44, 115200 8N1) and installs the driver */
+void uart_init(void);
+
+/* Test loop: initializes the UART and logs every received frame in hex.
+ * Never returns. */
+void test_arm_configuration(void);

@@ -114,6 +114,9 @@ void app_main(void)
     wifi_manager_start_ap();
     wifi_portal_start();
 
+#elif CONFIG_APP_MODE_TEST_UART
+    test_arm_configuration();   /* no vuelve */
+
 #else /* APP_MODE_FULL */
     wifi_manager_init();
 

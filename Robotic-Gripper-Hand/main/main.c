@@ -115,6 +115,7 @@ void app_main(void)
     wifi_portal_start();
 
 #elif CONFIG_APP_MODE_TEST_UART
+    servo_init(GRIPPER_JOINT,  PIN_SERVO_GRIPPER);
     test_arm_configuration();   /* no vuelve */
 
 #else /* APP_MODE_FULL */

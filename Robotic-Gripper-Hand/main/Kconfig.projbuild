@@ -17,6 +17,9 @@ menu "Proyecto brazo robotico"
 
         config APP_MODE_TEST_PORTAL
             bool "Prueba: solo portal WiFi (AP + servidor web)"
+
+        config APP_MODE_TEST_BLE
+            bool "Prueba: solo Bluetooth LE (advertising GAP)"
     endchoice
 
 endmenu

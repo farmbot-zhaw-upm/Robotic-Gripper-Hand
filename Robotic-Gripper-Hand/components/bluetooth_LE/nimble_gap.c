@@ -153,13 +153,13 @@ esp_err_t ble_init(void)
         return ret;
     }
 
-    ret = nimble_port_init();          // controlador + host NimBLE
+    ret = nimble_port_init(); // controlador + host NimBLE
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "error al iniciar NimBLE; err=%s", esp_err_to_name(ret));
         return ret;
     }
 
-    ble_hs_cfg.sync_cb = on_sync;      // se llama cuando el stack está listo para anunciar
+    ble_hs_cfg.sync_cb = on_sync; // se llama cuando el stack está listo para anunciar
 
     ble_svc_gap_init();                // servicios GAP y GATT obligatorios
     ble_svc_gatt_init();

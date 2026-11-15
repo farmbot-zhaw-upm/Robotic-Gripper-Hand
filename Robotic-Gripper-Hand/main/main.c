@@ -100,6 +100,21 @@ static void sensor_loop(void)
 #endif
 
 /* ---------------------------------------------------------------------- */
+/* Prueba de Bluetooth LE: solo GAP (anunciarse y aceptar conexiones)      */
+/* ---------------------------------------------------------------------- */
+#if CONFIG_APP_MODE_TEST_BLE
+static void test_ble(void)
+{
+    ESP_ERROR_CHECK(ble_init());
+
+    while (1) {
+        ESP_LOGI(TAG, "BLE %s", ble_is_connected() ? "conectado" : "anunciando...");
+        vTaskDelay(pdMS_TO_TICKS(2000));
+    }
+}
+#endif
+
+/* ---------------------------------------------------------------------- */
 /* app_main                                                                */
 /* ---------------------------------------------------------------------- */
 void app_main(void)
@@ -114,6 +129,9 @@ void app_main(void)
     wifi_manager_init();
     wifi_manager_start_ap();
     wifi_portal_start();
+
+#elif CONFIG_APP_MODE_TEST_BLE
+    test_ble();
 
 #else /* APP_MODE_FULL */
     wifi_manager_init();

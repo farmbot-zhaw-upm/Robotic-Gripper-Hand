@@ -5,7 +5,7 @@
 
 
 const uart_port_t uart_num = UART_NUM_0; // Puerto 0 UART
-//const int uart_buffer_size = (32*5);
+const int uart_buffer_size = (32*5);
 const int uart_buffer_communication_size = (4*5);
 uint32_t buffer[5];
 
@@ -48,5 +48,5 @@ void uart_init ()
 
 void test_arm_configuration ()
 { uart_init();
-  uart_read_bytes(uart_num, &buffer, uart_buffer_size);
+  uart_read_bytes(uart_num, buffer, sizeof(buffer), pdMS_TO_TICKS(100));
 }

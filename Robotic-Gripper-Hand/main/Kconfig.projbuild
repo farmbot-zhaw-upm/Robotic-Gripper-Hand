@@ -20,6 +20,9 @@ menu "Robotic arm project"
 
         config APP_MODE_TEST_UART
             bool "Test: UART reception only (logs received bytes)"
+
+        config APP_MODE_TEST_BLE
+            bool "Test: Bluetooth LE only (GAP advertising)"
     endchoice
 
 endmenu

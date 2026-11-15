@@ -21,6 +21,7 @@
 #include "oled_view.h"
 #include "servo_pwm.h"
 #include "uart.h"
+#include "bluetooth_le.h"
 
 /* Modulos reutilizados del hito anterior (NO incluidos en este zip) */
 #include <my_ota.h>
@@ -99,6 +100,21 @@ static void sensor_loop(void)
 #endif
 
 /* ---------------------------------------------------------------------- */
+/* Prueba de Bluetooth LE: solo GAP (anunciarse y aceptar conexiones)      */
+/* ---------------------------------------------------------------------- */
+#if CONFIG_APP_MODE_TEST_BLE
+static void test_ble(void)
+{
+    ESP_ERROR_CHECK(ble_init());
+
+    while (1) {
+        ESP_LOGI(TAG, "BLE %s", ble_is_connected() ? "conectado" : "anunciando...");
+        vTaskDelay(pdMS_TO_TICKS(2000));
+    }
+}
+#endif
+
+/* ---------------------------------------------------------------------- */
 /* app_main                                                                */
 /* ---------------------------------------------------------------------- */
 void app_main(void)
@@ -117,6 +133,8 @@ void app_main(void)
 #elif CONFIG_APP_MODE_TEST_UART
     servo_init(GRIPPER_JOINT,  PIN_SERVO_GRIPPER);
     test_arm_configuration();   /* no vuelve */
+#elif CONFIG_APP_MODE_TEST_BLE
+    test_ble();
 
 #else /* APP_MODE_FULL */
     wifi_manager_init();
@@ -125,6 +143,10 @@ void app_main(void)
         ESP_LOGI(TAG, "Connected in STA mode. Starting monitoring...");
         if (power_mgmt_start() != ESP_OK) {
             ESP_LOGW(TAG, "Power saving not available (CONFIG_PM_ENABLE?)");
+        }
+
+        if (ble_init() != ESP_OK) {
+            ESP_LOGW(TAG, "Bluetooth LE no disponible");
         }
 
         /* TODO brazo: aqui se inicializara servo_pwm y el control remoto

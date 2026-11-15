@@ -1,0 +1,11 @@
+# Valores que difieren de los de ESP-IDF. Se aplican al generar un sdkconfig nuevo
+# (clon limpio o tras borrar sdkconfig). Regenerar con: idf.py save-defconfig
+# OJO: no guardar aqui el modo de arranque; por defecto es la aplicacion completa.
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+# La placa tiene 16 MB de flash, pero de momento se configura como 8 MB
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+# Tabla propia con 2 slots OTA de 1,9 MB (necesaria para my_ota)
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"

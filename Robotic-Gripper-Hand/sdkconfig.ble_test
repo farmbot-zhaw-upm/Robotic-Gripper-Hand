@@ -1,0 +1,2 @@
+# Overlay para la prueba de Bluetooth LE (ver README, "Probar Bluetooth LE")
+CONFIG_APP_MODE_TEST_BLE=y

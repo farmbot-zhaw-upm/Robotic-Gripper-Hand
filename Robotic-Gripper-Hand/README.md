@@ -3,7 +3,8 @@
 ## Estructura
     brazo_robotico/
     ├── CMakeLists.txt
-    ├── sdkconfig.defaults      <- COPIAR del proyecto anterior (ver abajo)
+    ├── sdkconfig.defaults      target esp32s3 + Bluetooth (NimBLE) activado
+    ├── sdkconfig.ble_test      overlay para el modo de prueba BLE
     ├── main/                   main.c (solo orquesta) + Kconfig.projbuild (modo de arranque)
     └── components/
         ├── board_config/       board_pins.h: TODOS los pines en un sitio
@@ -14,10 +15,11 @@
         ├── power_mgmt/         DFS + light sleep
         ├── my_ota/             OTA por ThingsBoard (my_ota.c original, sin cambios)
         ├── my_mqtt/            MQTT/ThingsBoard (era mqtt_main.c; NO renombrar la carpeta a "mqtt")
+        ├── bluetooth_LE/       BLE con NimBLE: advertising GAP (NO renombrar a "bt" ni "nimble")
         └── ssd1306/            <- FALTA: libreria externa del OLED
 
 ## Compilar
-    idf.py set-target esp32
+    idf.py set-target esp32s3
     idf.py menuconfig        # Proyecto brazo robotico -> Modo de arranque
     idf.py build flash monitor
 
@@ -26,11 +28,34 @@
 - TEST_SERVO: barrido 0 <-> 225 grados, sin nada mas
 - TEST_SENSORS: LDR + 7 segmentos + OLED, sin WiFi
 - TEST_PORTAL: AP "ESP32_Configuracion" + web para guardar redes
+- TEST_BLE: solo Bluetooth LE, se anuncia como "ESP32" (ver abajo)
 
-## Ajustes de sdkconfig que NO estan en este zip
-Copiad `sdkconfig.defaults` del proyecto anterior. Hace falta, como minimo:
-CONFIG_PM_ENABLE=y (ahorro de energia), tabla de particiones con 2 slots OTA,
-y los ajustes de MQTT/OTA/SDA/SCL que tuvierais en menuconfig.
+## Probar Bluetooth LE
+Compila en su propia carpeta (`build_ble/`) y no toca vuestro `sdkconfig` ni `build/`:
+
+    idf.py -B build_ble -D SDKCONFIG=build_ble/sdkconfig \
+           -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ble_test" \
+           -p /dev/ttyACM0 flash monitor
+
+(Alternativa: `idf.py menuconfig` -> Modo de arranque -> "Prueba: solo Bluetooth LE").
+
+Con la app **nRF Connect** en el movil:
+1. Scan: aparece "ESP32" -> el advertising funciona. En el monitor sale `BLE anunciando...` cada 2 s.
+2. Connect: el monitor muestra `conectado; conn_handle=...` y pasa a `BLE conectado`.
+   Se ven los servicios Generic Access (0x1800) y Generic Attribute (0x1801).
+3. Disconnect: el monitor muestra `desconectado; reason=...` y "ESP32" vuelve a salir en el scan.
+
+## Ajustes de sdkconfig que NO estan en este repo
+`sdkconfig.defaults` trae: target esp32s3, Bluetooth (NimBLE), flash de 8 MB y la tabla
+`partitions.csv` (2 slots OTA de 1,9 MB). La placa tiene 16 MB, pero de momento se configura
+como 8 MB. Solo se aplica al generar un `sdkconfig` nuevo: si ya teneis uno, renombradlo
+(p. ej. a `sdkconfig.bak`) y volved a compilar.
+
+Al cambiar a esta tabla de particiones, la NVS se reduce: haced `idf.py erase-flash` una vez
+antes de flashear y volved a guardar la red WiFi desde el portal.
+
+Falta, como minimo: CONFIG_PM_ENABLE=y (ahorro de energia) y los ajustes de MQTT/OTA/SDA/SCL
+que tuvierais en menuconfig.
 
 ## Pines: ojo
 GPIO 18 esta en PIN_SERVO_BASE y en PIN_7SEG_A. Hay que cambiar uno al unir brazo + sensores.

@@ -21,6 +21,7 @@
 #include "oled_view.h"
 #include "servo_pwm.h"
 #include "uart.h"
+#include "bluetooth_le.h"
 
 /* Modulos reutilizados del hito anterior (NO incluidos en este zip) */
 #include <my_ota.h>
@@ -121,6 +122,10 @@ void app_main(void)
         ESP_LOGI(TAG, "Conectado en modo STA. Iniciando monitorizacion...");
         if (power_mgmt_start() != ESP_OK) {
             ESP_LOGW(TAG, "Ahorro de energia no disponible (CONFIG_PM_ENABLE?)");
+        }
+
+        if (ble_init() != ESP_OK) {
+            ESP_LOGW(TAG, "Bluetooth LE no disponible");
         }
 
         /* TODO brazo: aqui se inicializara servo_pwm y el control remoto

@@ -45,6 +45,9 @@ static void test_servo(void)
     servo_init(GRIPPER_JOINT,  PIN_SERVO_GRIPPER);
     servo_init(ELBOW_JOINT,    PIN_SERVO_ELBOW);
     servo_init(SHOULDER_JOINT, PIN_SERVO_SHOULDER);
+    servo_init(BASE_JOINT, PIN_SERVO_BASE);
+    servo_init(ROTATION_WRIST_JOINT, PIN_SERVO_ROTATION);
+    servo_init(WRIST_JOINT, PIN_SERVO_WRIST);
 
     while (1) 
     {

@@ -17,6 +17,14 @@
 #define PIN_SERVO_SHOULDER  35
 #define PIN_SERVO_ELBOW 36
 #define PIN_SERVO_GRIPPER 37
+#define PIN_SERVO_ROTATION // Por definir todavía
+#define PIN_SERVO_BASE
+#define PIN_SERVO_WRIST
+
+/*--- UART ---*/
+#define PIN_TX 43
+#define PIN_RX 44
+
 
 #if CONFIG_APP_MODE_FULL && \
     ((PIN_SERVO_BASE == PIN_7SEG_A) || (PIN_SERVO_BASE == PIN_7SEG_B) || \

@@ -3,6 +3,7 @@
 #include "esp_log.h"
 #include "driver/uart.h"
 #include "uart.h"
+#include "board_pins.h"
 //Esto se va a quitar, esta únicamente para probar el funcionamiento desde el ordenador
 #include "servo_pwm.h"
 
@@ -28,7 +29,7 @@ void uart_init(void)
     ESP_ERROR_CHECK(uart_param_config(uart_num, &uart_config));
 
     // Set UART pins
-    ESP_ERROR_CHECK(uart_set_pin(UART_NUM_0, 43, 44, -1, -1));
+    ESP_ERROR_CHECK(uart_set_pin(UART_NUM_0, PIN_TX, PIN_RX, -1, -1));
 
     //const int uart_buffer_size = (32*5);
     QueueHandle_t uart_queue;

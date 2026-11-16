@@ -119,7 +119,3 @@ esp_err_t servo_set_angle(servo_joint_t joint, int degrees, uint32_t fade_ms)
     }
     return ledc_fade_start(LEDC_LOW_SPEED_MODE, ch, LEDC_FADE_NO_WAIT);
 }
-
-/**
- * vg
- */

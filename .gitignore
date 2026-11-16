@@ -63,3 +63,7 @@ managed_components/
 # Visual Studio Code
 .vscode/
 *.code-workspace
+
+# Python
+tools/
+.venv/

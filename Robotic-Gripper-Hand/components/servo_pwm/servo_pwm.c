@@ -123,15 +123,3 @@ esp_err_t servo_set_angle(servo_joint_t joint, int degrees, uint32_t fade_ms)
 /**
  * vg
  */
-esp_err_t servo_set_pose(arm_pose_t *pose, uint32_t fade_ms)
-{
-    if (pose == NULL)
-        return ESP_ERR_INVALID_ARG;
-
-    servo_set_angle(SHOULDER_JOINT, pose->shoulder_angle, fade_ms);
-    servo_set_angle(ELBOW_JOINT, pose->elbow_angle, fade_ms);
-    servo_set_angle(GRIPPER_JOINT, pose->gripper_angle, fade_ms);
-
-    return ESP_OK;
-
-}

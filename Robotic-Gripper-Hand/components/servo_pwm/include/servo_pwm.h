@@ -11,9 +11,6 @@
 #define SERVO_ANGLE_MAX_DEG   180
 #define TOTAL_JOINTS    6  //Creo que no vamos a necesitar más que 6
 
-// Definición de poses para la prueba del brazo
-#define POSE_STANDARD (arm_pose_t){ .gripper_angle = 0, .elbow_angle = 0, .shoulder_angle = 0}
-
 typedef enum 
 {   
     GRIPPER_JOINT,
@@ -31,12 +28,7 @@ typedef struct
     servo_joint_t joint;
 } servo_t;
 
-typedef struct 
-{
-    int gripper_angle;
-    int elbow_angle;
-    int shoulder_angle;
-} arm_pose_t;
+
 
 /** Configura el PWM en 'gpio' y rellena 'servo'. Se puede llamar una vez por servo. */
 esp_err_t servo_init(servo_joint_t joint, int gpio);
@@ -47,4 +39,3 @@ esp_err_t servo_init(servo_joint_t joint, int gpio);
  */
 esp_err_t servo_set_angle(servo_joint_t joint, int degrees, uint32_t fade_ms);
 
-esp_err_t servo_set_pose(arm_pose_t *pose, uint32_t fade_ms);

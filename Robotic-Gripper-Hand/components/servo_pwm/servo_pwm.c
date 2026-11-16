@@ -1,8 +1,10 @@
 #include <stddef.h>
 #include <stdbool.h>
+#include <math.h>
 #include "esp_log.h"
 #include "driver/ledc.h"
 #include "servo_pwm.h"
+
 
 static const char *TAG = "SERVO";
 
@@ -16,13 +18,24 @@ static const char *TAG = "SERVO";
 #define SERVO_DUTY_BITS      14
 #define SERVO_DUTY_COUNTS    (1UL << SERVO_DUTY_BITS)   /* 2^resolucion */
 
+////////////Variables para el fabrik
+float Atack_angle = 0;
+// [Shoulder->Elbow, Elbow->Wrist, Wrist->PuntaPinza]
+int lengths[] = {120, 120, 70}; 
+
+// 4 articulaciones (Shoulder, Elbow, Wrist, Punta)
+Fabrik2D fabrik(4, lengths);
 
 static bool s_driver_ready = false;   /* timer + fade se configuran una sola vez */
 static int s_gpio_map[TOTAL_JOINTS];
 
-static uint32_t degrees_to_duty(int degrees)
+//////////////////////////////////////////////////////////////////////////////////////////
+// functions for calculation
+//////////////////////////////////////////////////////////////////////////////////////////
+
+static uint32_t degrees_to_duty(float degrees)
 {
-    float fraction = ((float)degrees - SERVO_ANGLE_MIN_DEG) /
+    float fraction = (degrees - SERVO_ANGLE_MIN_DEG) /
                      (SERVO_ANGLE_MAX_DEG - SERVO_ANGLE_MIN_DEG);
 
     float pulse_us = PULSE_AT_MIN_DEG_US +
@@ -30,6 +43,10 @@ static uint32_t degrees_to_duty(int degrees)
 
     return (uint32_t)(pulse_us * SERVO_DUTY_COUNTS / SERVO_PERIOD_US);
 }
+
+//////////////////////////////////////////////////////////////////////////////////////////
+//configuration functions
+//////////////////////////////////////////////////////////////////////////////////////////
 
 static esp_err_t driver_setup(void)
 {
@@ -94,7 +111,24 @@ esp_err_t servo_init(servo_joint_t joint, int gpio)
     return ESP_OK;
 }
 
-esp_err_t servo_set_angle(servo_joint_t joint, int degrees, uint32_t fade_ms)
+/* Esto estaria mejor hecho que en el main, hay que pasar boardpins aqui y encender todos a la vez
+esp_err_t servo_start ()
+{
+    servo_init(GRIPPER_JOINT,  PIN_SERVO_GRIPPER);
+    servo_init(ELBOW_JOINT,    PIN_SERVO_ELBOW);
+    servo_init(SHOULDER_JOINT, PIN_SERVO_SHOULDER);
+
+}
+*/
+
+
+
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// momevement functions
+//////////////////////////////////////////////////////////////////////////////////////////
+
+esp_err_t servo_set_angle(servo_joint_t joint, float degrees, uint32_t fade_ms)
 {   
     if ((joint < 0) || (joint >= TOTAL_JOINTS))
         return ESP_ERR_INVALID_ARG;
@@ -120,18 +154,53 @@ esp_err_t servo_set_angle(servo_joint_t joint, int degrees, uint32_t fade_ms)
     return ledc_fade_start(LEDC_LOW_SPEED_MODE, ch, LEDC_FADE_NO_WAIT);
 }
 
-/**
- * vg
- */
+
+esp_err_t servo_set_coordenates (float x, float y, float z) // recordar que esto puede ser radianes 
+{
+    //1. angulo de ataque --> lo dejamos fijo para que entre de frente, se puede cambiar para que lo seleccione el usuario
+    float tool_angle = Atack_angle *(M_PI / 180.0f); //radianes
+
+    //2. Fabrik
+    fabrik.solve2(x, y, z, tool_angle, lengths);
+
+    //3. Sacar los resultados 
+    float rad_base     = fabrik.getBaseAngle();
+    float rad_shoulder = fabrik.getAngle(0);
+    float rad_elbow    = fabrik.getAngle(1);
+    float rad_wrist    = fabrik.getAngle(2);
+
+    //4. Pasar radianes a grados para usar nuestra funcion
+    //////Aqui puedo sumar un desfase de cada motor, podria ser interesante ya que cada motor varia bastante
+    float deg_base     = (rad_base     * (180.0f / M_PI));
+    float deg_shoulder = (rad_shoulder * (180.0f / M_PI));
+    float deg_elbow    = (rad_elbow    * (180.0f / M_PI));
+    float deg_wrist    = (rad_wrist    * (180.0f / M_PI));
+
+    //5. POdemos limitar cada angulo, para que no se pasen, mirar gemini
+
+    //6. Pasar la posicion
+    servo_set_angle(BASE_JOINT, deg_base, 1000);
+    servo_set_angle(SHOULDER_JOINT, deg_shoulder, 1000);
+    servo_set_angle(ELBOW_JOINT, deg_elbow, 1000);
+    servo_set_angle(WRIST_JOINT, deg_wrist, 1000);
+
+    return ESP_OK; 
+
+}
+
 esp_err_t servo_set_pose(arm_pose_t *pose, uint32_t fade_ms)
 {
     if (pose == NULL)
         return ESP_ERR_INVALID_ARG;
 
+    servo_set_angle(BASE_JOINT, pose->base_angle, fade_ms);
     servo_set_angle(SHOULDER_JOINT, pose->shoulder_angle, fade_ms);
     servo_set_angle(ELBOW_JOINT, pose->elbow_angle, fade_ms);
+    servo_set_angle(WRIST_JOINT, pose->wrist_angle, fade_ms);
+    servo_set_angle(ROTATION_WRIST_JOINT, pose->rotation_wrist_angle, fade_ms);
     servo_set_angle(GRIPPER_JOINT, pose->gripper_angle, fade_ms);
 
     return ESP_OK;
 
 }
+

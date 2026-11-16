@@ -135,8 +135,10 @@ void app_main(void)
     wifi_portal_start();
 
 #elif CONFIG_APP_MODE_TEST_UART
-    servo_init(GRIPPER_JOINT,  PIN_SERVO_GRIPPER);
-    test_arm_configuration();   /* no vuelve */
+    ESP_ERROR_CHECK(arm_init());
+    uart_init();
+    uart_to_arm();   /* no vuelve */
+    
 #elif CONFIG_APP_MODE_TEST_BLE
     test_ble();
 

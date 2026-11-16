@@ -4,6 +4,10 @@
 #include "driver/uart.h"
 #include "uart.h"
 #include "board_pins.h"
+#include "arm.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+
 //Esto se va a quitar, esta únicamente para probar el funcionamiento desde el ordenador
 #include "servo_pwm.h"
 
@@ -37,6 +41,36 @@ void uart_init(void)
     ESP_ERROR_CHECK(uart_driver_install(UART_NUM_0, uart_buffer_size, uart_buffer_size, 0, NULL, 0)); // Revisar tratamiento
 
 } 
+void uart_send()
+{
+  //Prototipo: xQueueSend(xQueue, pvItemToQueue, xTicksToWait)
+}
+
+void uart_to_arm ()
+{
+  while (1) 
+  {
+    int len = uart_read_bytes(uart_num, &buffer, sizeof(buffer), pdMS_TO_TICKS(100));
+    
+    if (len == sizeof(buffer))
+    {
+
+      arm_cmd_t cmd =
+                  {.flags_byte = buffer[6], .base_byte = buffer[5],
+                   .shoulder_byte = buffer[4], .elbow_byte = buffer[3],
+                   .wrist_byte = buffer[2], .rotation_byte = buffer[1], 
+                   .gripper_byte = buffer[0]
+                  };
+
+      ESP_LOGI("UART", "Received %d bytes", len);
+      ESP_LOG_BUFFER_HEX("UART", buffer, len);
+      arm_submit(&cmd);
+      arm_process_next();   // provisional: sustituir por la futura tarea del brazo
+
+    }
+
+  }
+}
 
 void test_arm_configuration(void)
 { uart_init();

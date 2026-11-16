@@ -6,19 +6,42 @@
 #include <stdint.h>
 #include "esp_err.h"
 
+#define MAX_QUEUE_LENGTH 10
+#define CMD_BYTES_LENGTH 7
+
 typedef struct
 {
-    int gripper_angle;
-    int rotation_angle;
-    int wrist_angle;
-    int elbow_angle;
-    int shoulder_angle;
-    int base_angle;
+    uint8_t gripper_angle;
+    uint8_t rotation_angle;
+    uint8_t wrist_angle;
+    uint8_t elbow_angle;
+    uint8_t shoulder_angle;
+    uint8_t base_angle;
 } arm_pose_t;
+
+typedef struct  // Lo que va a almacenar la cola
+{   
+    uint8_t gripper_byte;
+    uint8_t rotation_byte;
+    uint8_t wrist_byte;
+    uint8_t elbow_byte;
+    uint8_t shoulder_byte;
+    uint8_t base_byte;
+    uint8_t flags_byte;
+}arm_cmd_t;
+
 
 // Definición de poses para la prueba del brazo
 #define POSE_STANDARD (arm_pose_t){ .gripper_angle = 0, .rotation_angle = 0, .wrist_angle = 0, \
                                     .elbow_angle = 0, .shoulder_angle = 0, .base_angle = 0 }
 
+
+esp_err_t arm_init(void);
+
 /** Mueve el brazo a la pose indicada en 'fade_ms' milisegundos. */
 esp_err_t arm_set_pose(arm_pose_t *pose, uint32_t fade_ms);
+
+esp_err_t arm_submit (const arm_cmd_t *cmd);
+
+// Provisional: procesa un comando de la cola. Esto lo hará una tarea próximamente.
+esp_err_t arm_process_next(void);

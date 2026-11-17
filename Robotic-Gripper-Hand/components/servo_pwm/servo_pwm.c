@@ -18,7 +18,23 @@ static const char *TAG = "SERVO";
 #define SERVO_DUTY_BITS      14
 #define SERVO_DUTY_COUNTS    (1UL << SERVO_DUTY_BITS)   /* 2^resolucion */
 
-////////////Variables para el fabrik
+/*
+ * !!! REVISAR (FABRIK): esta parte NO es el codigo original de la rama 'algorithm'.
+ * El original usaba la libreria Fabrik2D de Arduino (C++), que no existe en ESP-IDF:
+ *     Fabrik2D fabrik(4, lengths);
+ *     fabrik.solve2(x, y, z, tool_angle, lengths);
+ *     fabrik.getBaseAngle();  fabrik.getAngle(0..2);
+ * Se ha reescrito en C con la misma idea (en el merge con arm-uart):
+ *   - La base se calcula con atan2(y, x).
+ *   - Con el angulo de ataque fijo se calcula donde queda la muneca (a L3 de la punta)
+ *     y FABRIK resuelve solo hombro -> codo -> muneca (antes solve2 hacia toda la cadena).
+ *   - Se renombran Atack_angle -> s_attack_angle_deg y lengths -> s_lengths (mismos valores).
+ *   - Nuevo: limite 0..180 (clamp_deg) y error si el punto no es alcanzable.
+ * Partes afectadas: estas variables, clamp_deg, place_at_distance, fabrik_solve
+ * y servo_set_coordenates (todas marcadas con "REVISAR (FABRIK)").
+ * Pendiente: desfase/sentido de cada servo (el codo sale negativo y se queda en 0).
+ */
+////////////Variables para el fabrik  -- REVISAR (FABRIK)
 /* Angulo de ataque de la pinza respecto a la horizontal, en grados.
  * Fijo a 0 para que entre de frente; se puede hacer configurable por el usuario. */
 static float s_attack_angle_deg = 0.0f;
@@ -54,6 +70,7 @@ static uint32_t degrees_to_duty(float degrees)
     return (uint32_t)(pulse_us * SERVO_DUTY_COUNTS / SERVO_PERIOD_US);
 }
 
+/* REVISAR (FABRIK): funciones auxiliares nuevas, no estaban en 'algorithm' */
 static float clamp_deg(float deg)
 {
     if (deg < SERVO_ANGLE_MIN_DEG) return SERVO_ANGLE_MIN_DEG;
@@ -75,6 +92,7 @@ static point2d_t place_at_distance(point2d_t anchor, point2d_t p, float len)
 }
 
 /*
+ * REVISAR (FABRIK): sustituye a fabrik.solve2() de la libreria Fabrik2D.
  * FABRIK de 2 segmentos en el plano del brazo. El hombro esta fijo en (0,0).
  * Mueve s_elbow y s_wrist para que la muneca llegue a 'target'.
  * Devuelve false si el objetivo esta fuera del alcance.
@@ -218,6 +236,7 @@ esp_err_t servo_set_angle(servo_joint_t joint, float degrees, uint32_t fade_ms)
 
 
 /*
+ * REVISAR (FABRIK): pasos 2-5 reescritos sin Fabrik2D; pasos 1, 6 y 7 como en 'algorithm'.
  * Mueve la punta de la pinza a (x, y, z) en mm, con origen en el eje del hombro.
  * Devuelve ESP_ERR_INVALID_ARG (sin mover nada) si el punto no es alcanzable.
  */

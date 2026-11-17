@@ -6,3 +6,5 @@ void uart_init(void);
 /* Test loop: initializes the UART and logs every received frame in hex.
  * Never returns. */
 void test_arm_configuration(void);
+
+void uart_to_arm (void);

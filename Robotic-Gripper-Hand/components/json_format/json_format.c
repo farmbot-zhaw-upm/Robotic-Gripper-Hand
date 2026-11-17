@@ -17,5 +17,5 @@ void json_format_build(void)
     cJSON *root = cJSON_CreateObject();
 
     cJSON_AddStringToObject(root, "status", status_str[STATUS_DONE]); //Aquí pon el estado
-    cJSON_AddStringToObject(root, "error", );
+    //cJSON_AddStringToObject(root, "error", );
 }

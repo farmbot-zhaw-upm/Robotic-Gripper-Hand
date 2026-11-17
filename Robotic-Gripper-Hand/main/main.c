@@ -20,6 +20,7 @@
 #include "seven_seg.h"
 #include "oled_view.h"
 #include "servo_pwm.h"
+#include "arm.h"
 #include "uart.h"
 #include "bluetooth_le.h"
 
@@ -44,13 +45,16 @@ static void test_servo(void)
     servo_init(GRIPPER_JOINT,  PIN_SERVO_GRIPPER);
     servo_init(ELBOW_JOINT,    PIN_SERVO_ELBOW);
     servo_init(SHOULDER_JOINT, PIN_SERVO_SHOULDER);
+    servo_init(BASE_JOINT, PIN_SERVO_BASE);
+    servo_init(ROTATION_WRIST_JOINT, PIN_SERVO_ROTATION);
+    servo_init(WRIST_JOINT, PIN_SERVO_WRIST);
 
     while (1) 
     {
         // Posición 1: Extremo A (por ejemplo, 90 grados)
         my_pose = POSE_STANDARD;
         ESP_LOGI("MOTOMAMI", "set angle 0");
-        servo_set_pose(&my_pose, 1000);
+        arm_set_pose(&my_pose, 1000);
         
 
         // Posición 2: Extremo B (vuelve a 0 grados usando la macro original)
@@ -58,8 +62,8 @@ static void test_servo(void)
         my_pose.gripper_angle = 180;
         my_pose.elbow_angle = 180;
         my_pose.shoulder_angle = 180;
-        ESP_LOGI("MOTOMAMI", "set angle 180"); 
-        servo_set_pose(&my_pose, 1000);
+        ESP_LOGI("MOTOMAMI", "set angle 180");
+        arm_set_pose(&my_pose, 1000);
         vTaskDelay(pdMS_TO_TICKS(3000)); // Espera a que llegue y repose
 
         
@@ -131,8 +135,10 @@ void app_main(void)
     wifi_portal_start();
 
 #elif CONFIG_APP_MODE_TEST_UART
-    servo_init(GRIPPER_JOINT,  PIN_SERVO_GRIPPER);
-    test_arm_configuration();   /* no vuelve */
+    ESP_ERROR_CHECK(arm_init());
+    uart_init();
+    uart_to_arm();   /* no vuelve */
+    
 #elif CONFIG_APP_MODE_TEST_BLE
     test_ble();
 

@@ -17,9 +17,9 @@
 #define PIN_SERVO_SHOULDER  35
 #define PIN_SERVO_ELBOW 36
 #define PIN_SERVO_GRIPPER 37
-#define PIN_SERVO_ROTATION // Por definir todavía
-#define PIN_SERVO_BASE
-#define PIN_SERVO_WRIST
+#define PIN_SERVO_ROTATION 38// Por definir todavía
+#define PIN_SERVO_BASE 45   
+#define PIN_SERVO_WRIST 48
 
 /*--- UART ---*/
 #define PIN_TX 43

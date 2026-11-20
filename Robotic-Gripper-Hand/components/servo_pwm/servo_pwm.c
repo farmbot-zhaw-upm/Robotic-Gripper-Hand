@@ -40,7 +40,7 @@ static const char *TAG = "SERVO";
 static float s_attack_angle_deg = 0.0f;
 
 /* Longitudes en mm: [Shoulder->Elbow, Elbow->Wrist, Wrist->PuntaPinza] */
-static const float s_lengths[3] = {120.0f, 120.0f, 70.0f};
+static const float s_lengths[3] = {105.0f, 100.0f, 180.0f};
 
 #define FABRIK_MAX_ITER   20
 #define FABRIK_TOL_MM     0.5f

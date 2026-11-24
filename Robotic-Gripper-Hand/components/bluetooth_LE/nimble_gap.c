@@ -13,6 +13,7 @@
 #include "services/gatt/ble_svc_gatt.h"
 
 #include "bluetooth_le.h"
+#include "nimble_gatt.h"
 
 #define TAG "BLE"
 #define NOMBRE_ESP32 "ESP32"
@@ -164,7 +165,13 @@ esp_err_t ble_init(void)
     ble_svc_gap_init();                // servicios GAP y GATT obligatorios
     ble_svc_gatt_init();
 
-    int rc = ble_svc_gap_device_name_set(NOMBRE_ESP32);
+    int rc = gatt_svc_init();           // servicio propio del brazo (nimble_gatt.c)
+    if (rc != 0) {
+        ESP_LOGE(TAG, "error al registrar el servicio GATT; rc=%d", rc);
+        return ESP_FAIL;
+    }
+
+    rc = ble_svc_gap_device_name_set(NOMBRE_ESP32);
     if (rc != 0) {
         ESP_LOGE(TAG, "error al poner el nombre; rc=%d", rc);
         return ESP_FAIL;

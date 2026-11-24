@@ -277,10 +277,10 @@ esp_err_t servo_set_coordenates (float x, float y, float z)
     float deg_wrist    = clamp_deg(rad_wrist    * k);
 
     //7. Pasar la posicion
-    servo_set_angle(BASE_JOINT, deg_base, 1000);
-    servo_set_angle(SHOULDER_JOINT, deg_shoulder, 1000);
-    servo_set_angle(ELBOW_JOINT, deg_elbow, 1000);
-    servo_set_angle(WRIST_JOINT, deg_wrist, 1000);
+    servo_set_angle(BASE_JOINT, deg_base, 5000);
+    servo_set_angle(SHOULDER_JOINT, deg_shoulder, 5000);
+    servo_set_angle(ELBOW_JOINT, deg_elbow, 5000);
+    servo_set_angle(WRIST_JOINT, deg_wrist, 5000);
 
     return ESP_OK;
 

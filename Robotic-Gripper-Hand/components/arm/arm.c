@@ -6,7 +6,7 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 
-#define     ARM_DEMO_FADE_MS 500
+#define     ARM_DEMO_FADE_MS 5000
 
 static QueueHandle_t command_queue;
 

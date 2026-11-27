@@ -235,6 +235,18 @@ esp_err_t servo_set_angle(servo_joint_t joint, float degrees, uint32_t fade_ms)
 }
 
 
+esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t fade_ms)
+{
+    float deg = degrees / 3;  
+    uint32_t start_ms = (fade_ms * 0.4);
+    uint32_t mid_ms = (fade_ms * 0.2);
+
+    servo_set_angle(joint, deg, start_ms);
+    servo_set_angle(joint, deg, start_ms);
+    servo_set_angle(joint, deg, start_ms);
+
+}
+
 /*
  * REVISAR (FABRIK): pasos 2-5 reescritos sin Fabrik2D; pasos 1, 6 y 7 como en 'algorithm'.
  * Mueve la punta de la pinza a (x, y, z) en mm, con origen en el eje del hombro.
@@ -277,10 +289,10 @@ esp_err_t servo_set_coordenates (float x, float y, float z)
     float deg_wrist    = clamp_deg(rad_wrist    * k);
 
     //7. Pasar la posicion
-    servo_set_angle(BASE_JOINT, deg_base, 5000);
-    servo_set_angle(SHOULDER_JOINT, deg_shoulder, 5000);
-    servo_set_angle(ELBOW_JOINT, deg_elbow, 5000);
-    servo_set_angle(WRIST_JOINT, deg_wrist, 5000);
+    servo_controled_movement(BASE_JOINT, deg_base, 5000);
+    servo_controled_movement(SHOULDER_JOINT, deg_shoulder, 5000);
+    servo_controled_movement(ELBOW_JOINT, deg_elbow, 5000);
+    servo_controled_movement(WRIST_JOINT, deg_wrist, 5000);
 
     return ESP_OK;
 

@@ -14,10 +14,10 @@
 
 const uart_port_t uart_num = UART_NUM_0; // Puerto 0 UART
 const int uart_buffer_size = 256; //Tiene que ser mayor a 128
-uint8_t buffer[7];
+static uint8_t buffer[7];
 
 
-uart_config_t uart_config = {
+static uart_config_t uart_config = {
 .baud_rate = 115200,
 .data_bits = UART_DATA_8_BITS,
 .parity = UART_PARITY_DISABLE,
@@ -65,7 +65,7 @@ void uart_to_arm ()
       ESP_LOGI("UART", "Received %d bytes", len);
       ESP_LOG_BUFFER_HEX("UART", buffer, len);
       arm_submit(&cmd);
-      arm_process_next();   // provisional: sustituir por la futura tarea del brazo
+      //arm_process_next();   // provisional: sustituir por la futura tarea del brazo
 
     }
 

@@ -22,6 +22,7 @@ void arm_task (void *arg)
     while(1)
     {
         xQueueReceive(command_queue, &cmd, portMAX_DELAY);
+        //Informar del estado de si está IDLE o BUSY
 
         arm_pose_t pose = {
             .gripper_angle  = cmd.gripper_byte,
@@ -34,6 +35,8 @@ void arm_task (void *arg)
 
         arm_set_pose(&pose, ARM_DEMO_FADE_MS);
         vTaskDelay(pdMS_TO_TICKS(ARM_DEMO_FADE_MS));
+
+        //Informar del estado DONE
 
         ESP_LOGI(TAG, "Minimum free stack %u", uxTaskGetStackHighWaterMark(NULL));
     }

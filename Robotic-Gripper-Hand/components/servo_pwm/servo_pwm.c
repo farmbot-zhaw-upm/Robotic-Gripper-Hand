@@ -238,12 +238,14 @@ esp_err_t servo_set_angle(servo_joint_t joint, float degrees, uint32_t fade_ms)
 esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t fade_ms)
 {
     float deg = degrees / 3;  
-    uint32_t start_ms = (fade_ms * 0.4);
-    uint32_t mid_ms = (fade_ms * 0.2);
+    uint32_t start_ms = (uint32_t)(fade_ms * 0.4);
+    uint32_t mid_ms = (uint32_t)(fade_ms * 0.2);
 
     servo_set_angle(joint, deg, start_ms);
     servo_set_angle(joint, deg, start_ms);
     servo_set_angle(joint, deg, start_ms);
+
+    return ESP_OK;
 
 }
 

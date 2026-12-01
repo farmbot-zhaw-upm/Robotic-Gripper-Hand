@@ -5,6 +5,10 @@
 #include "cJSON.h"
 #include "json_format.h"
 
+static struct tm* ptr;
+static time_t t;
+char hour[9];
+
 static const char *const status_str[] =
 {
     [STATUS_DONE]  = "done",
@@ -12,6 +16,14 @@ static const char *const status_str[] =
     [STATUS_IDLE]  = "idle",
     [STATUS_ERROR] = "error"
 };
+
+char *time_string(void)
+{
+   t = time(NULL);
+   ptr = localtime(&t);
+   if(prt != NULL && strftime(hour, sizeof(hour), "%H:%M:%S", t) != 0)
+    return hour;
+}
 
 void json_format_build(status_t status_code)
 {

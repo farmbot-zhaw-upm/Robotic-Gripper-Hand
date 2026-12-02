@@ -5,9 +5,7 @@
 #include "cJSON.h"
 #include "json_format.h"
 
-static struct tm* ptr;
-static time_t t;
-char hour[9];
+static const char *TAG = "json_format";
 
 static const char *const status_str[] =
 {
@@ -17,30 +15,41 @@ static const char *const status_str[] =
     [STATUS_ERROR] = "error"
 };
 
-char *time_string(void)
+#define STATUS_COUNT (sizeof(status_str) / sizeof(status_str[0]))
+
+static bool time_string(char *buf, size_t len)
 {
-   t = time(NULL);
-   ptr = localtime(&t);
-   if(prt != NULL && strftime(hour, sizeof(hour), "%H:%M:%S", t) != 0)
-    return hour;
+    time_t t = time(NULL);
+    struct tm tm_buf;
+
+    if (localtime_r(&t, &tm_buf) == NULL)
+        return false;
+
+    return strftime(buf, len, "%H:%M:%S", &tm_buf) != 0;
 }
 
-void json_format_build(status_t status_code)
+char *json_format_build(status_t status_code)
 {
-    cJSON *root = cJSON_CreateObject();
-
-    cJSON_AddStringToObject(root, "status", status_code); //Aquí pon el estado
-
-
-    if(status_code == STATUS_ERROR)
+    if ((size_t)status_code >= STATUS_COUNT || status_str[status_code] == NULL)
     {
-        //cJSON_AddNumberToObject(root, "error", ); Por definir
-    }
-    else
-    { 
-        cJSON_AddNumberToObject(root, "error", 0);
+        ESP_LOGE(TAG, "invalid status %d", (int)status_code);
+        return NULL;
     }
 
-    cJSON_Delete (root);
-    
+    cJSON *root = cJSON_CreateObject();
+    if (root == NULL)
+        return NULL;
+
+    cJSON_AddStringToObject(root, "status", status_str[status_code]);
+
+    char hour[9];
+    if (time_string(hour, sizeof(hour)))
+        cJSON_AddStringToObject(root, "time", hour);
+
+    cJSON_AddNumberToObject(root, "error", 0);   /* código real por definir */
+
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+
+    return json;    /* el que llama lo libera con cJSON_free() */
 }

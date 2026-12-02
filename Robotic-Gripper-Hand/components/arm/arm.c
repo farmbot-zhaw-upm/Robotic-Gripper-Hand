@@ -9,7 +9,7 @@
 #define     ARM_DEMO_FADE_MS 5000
 
 static QueueHandle_t command_queue;
-arm_pose_t rest_pose { .gripper_angle = 140, .rotation_angle = 69, .wrist_angle = 150, elbow_angle = 180, .shoulder_angle = 170, .base_angle = 60 };
+arm_pose_t rest_pose = { .gripper_angle = 140, .rotation_angle = 69, .wrist_angle = 150, .elbow_angle = 180, .shoulder_angle = 170, .base_angle = 60 };
 
 esp_err_t arm_init(void)
 {

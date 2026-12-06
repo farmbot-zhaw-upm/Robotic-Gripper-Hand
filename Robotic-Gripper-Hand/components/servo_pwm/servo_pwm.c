@@ -191,18 +191,43 @@ esp_err_t servo_init(servo_joint_t joint, int gpio)
     return ESP_OK;
 }
 
-/* Esto estaria mejor hecho que en el main, hay que pasar boardpins aqui y encender todos a la vez
-esp_err_t servo_start ()
-{
-    servo_init(GRIPPER_JOINT,  PIN_SERVO_GRIPPER);
-    servo_init(ELBOW_JOINT,    PIN_SERVO_ELBOW);
-    servo_init(SHOULDER_JOINT, PIN_SERVO_SHOULDER);
+/* 
+VALE VOY A DEJAR ESTA FUNCION AQUI QUE LO QUE HARIA SERIA LIMITAR EL BRAZO DE 1-179, sin embargo creo que no seria la solucion correcta, 
+ya que no haria el movimiento correcto y acumulariamos error hasta el fin del mundo. 
+GEMINI ME HA DICHO ESTO :
+"
+Muchas veces el servo corta la fuente en 0° y 180° porque los tiempos de pulso definidos en tu código (PULSE_AT_MIN_DEG_US y PULSE_AT_MAX_DEG_US, típicamente 500 µs y 2500 µs) superan ligeramente el recorrido físico real de los engranajes.
+
+    Qué hacer: Reduce un poco ese margen en tus constantes (por ejemplo, usa 560 µs para 0° y 2440 µs para 180°). De este modo podrás seguir usando el rango 0° a 180° en tu código sin que el motor llegue a hacer tope físico.
+
+    Verificación: Envía el servo sin carga a 0° y 180°. El motor no debe emitir ningún zumbido ni vibración al detenerse y el consumo de la fuente debe caer en picado al instante de llegar.
+"
+ASI QUE NO SE EXACTAMENTE QUE QUEREIS HACER EN ESTE CASO, 
+
+
+
+
+int limit_range (servo_joint_t joint,float degrees){
+    int aux; 
+    if(joint == SHOULDER_JOINT){
+        if(degrees < 5){
+            aux = 5; 
+        }
+    }else {
+        if(degrees < 1){
+            aux = 1; 
+        }
+    }
+        
+    if(degrees > 179){
+        aux = 179;
+    }
+    return aux;
 
 }
+
+
 */
-
-
-
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // momevement functions
@@ -237,6 +262,7 @@ esp_err_t servo_set_angle(servo_joint_t joint, float degrees, uint32_t fade_ms)
 
 esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t fade_ms)
 {
+    //LLAMAR AQUI A LIMIT RANGE
     float deg = degrees / 3;  
     uint32_t start_ms = (uint32_t)(fade_ms * 0.4);
     uint32_t mid_ms = (uint32_t)(fade_ms * 0.2);
@@ -299,3 +325,6 @@ esp_err_t servo_set_coordenates (float x, float y, float z)
     return ESP_OK;
 
 }
+
+
+

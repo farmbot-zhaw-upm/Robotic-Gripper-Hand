@@ -13,4 +13,6 @@ typedef enum
     STATUS_ERROR
 } status_t;
 
-void json_format_build(void);
+char *json_format_build(status_t status_code, int error_code);
+
+void json_format_free (char *json);

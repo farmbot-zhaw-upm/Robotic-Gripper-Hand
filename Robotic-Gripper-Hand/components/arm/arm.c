@@ -15,7 +15,7 @@ static QueueHandle_t command_queue;
 static arm_pose_t rest_pose = { .gripper_angle = 140, .rotation_angle = 69, .wrist_angle = 150, .elbow_angle = 180, .shoulder_angle = 170, .base_angle = 60 };
 
 
-void arm_task (void *arg)
+static void arm_task (void *arg)
 {
     arm_cmd_t cmd;
 
@@ -91,28 +91,3 @@ esp_err_t arm_submit(const arm_cmd_t *cmd)
 
     return ESP_OK;
 }
-
-// Provisional: saca un comando de la cola y mueve el brazo. No limita el ángulo.
-/**
-esp_err_t arm_process_next(void)
-{
-    arm_cmd_t cmd;
-
-    if (command_queue == NULL)
-        return ESP_ERR_INVALID_STATE;
-    if (xQueueReceive(command_queue, &cmd, 0) != pdTRUE)
-        return ESP_ERR_NOT_FOUND;
-
-    arm_pose_t pose = {
-        .gripper_angle  = cmd.gripper_byte,
-        .rotation_angle = cmd.rotation_byte,
-        .wrist_angle    = cmd.wrist_byte,
-        .elbow_angle    = cmd.elbow_byte,
-        .shoulder_angle = cmd.shoulder_byte,
-        .base_angle     = cmd.base_byte,
-    };
-
-    esp_err_t err = arm_set_pose(&pose, ARM_DEMO_FADE_MS);
-    vTaskDelay(pdMS_TO_TICKS(ARM_DEMO_FADE_MS));
-    return err;
-}**/

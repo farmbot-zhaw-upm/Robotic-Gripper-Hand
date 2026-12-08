@@ -41,8 +41,10 @@ void uart_init(void)
     ESP_ERROR_CHECK(uart_driver_install(UART_NUM_0, uart_buffer_size, uart_buffer_size, 0, NULL, 0)); // Revisar tratamiento
 
 } 
-void uart_send()
+esp_err_t uart_send(char *data)
 {
+  if (uart_write_bytes(uart_num, data, strlen(data)) == -1)
+    return ESP_ERR_FAIL; 
   //Prototipo: xQueueSend(xQueue, pvItemToQueue, xTicksToWait)
 }
 

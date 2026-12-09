@@ -44,4 +44,4 @@ esp_err_t arm_set_pose(arm_pose_t *pose, uint32_t fade_ms);
 esp_err_t arm_submit (const arm_cmd_t *cmd);
 
 // Provisional: procesa un comando de la cola. Esto lo hará una tarea próximamente.
-esp_err_t arm_process_next(void);
+//esp_err_t arm_process_next(void);

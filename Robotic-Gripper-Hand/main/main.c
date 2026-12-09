@@ -142,7 +142,7 @@ void app_main(void)
     uart_to_arm();   /* no vuelve */
 
 #elif CONFIG_APP_MODE_TEST_ALGORITHM
-    ESP_ERROR_CHECK(arm_init())
+    ESP_ERROR_CHECK(arm_init());
     servo_set_coordenates(50, 50, 50);
     vTaskDelay(pdMS_TO_TICKS(3000));
     servo_set_coordenates(-50, -50, 50);

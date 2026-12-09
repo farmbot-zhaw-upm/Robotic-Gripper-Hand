@@ -100,22 +100,13 @@ static void sensor_loop(void)
 #if CONFIG_APP_MODE_TEST_BLE
 static void test_ble(void)
 {
-    ESP_ERROR_CHECK(arm_init());   // crea la cola ANTES de que lleguen comandos
+    ESP_ERROR_CHECK(arm_init());   // crea la cola y arm_task ANTES de que lleguen comandos
     ESP_ERROR_CHECK(ble_init());
 
-    int ticks = 0;
+    // arm_task consume la cola y mueve el brazo; aquí solo se informa de la conexión
     while (1) {
-        esp_err_t err = arm_process_next();   // saca un comando y "mueve" el brazo (bloquea 5 s)
-        if (err == ESP_OK) {
-            ESP_LOGI(TAG, "comando BLE ejecutado");
-        } else {
-            vTaskDelay(pdMS_TO_TICKS(100));   // cola vacía: esperar un poco
-        }
-
-        if (++ticks >= 20) {                  // ~2 s: estado de la conexión
-            ticks = 0;
-            ESP_LOGI(TAG, "BLE %s", ble_is_connected() ? "conectado" : "anunciando...");
-        }
+        ESP_LOGI(TAG, "BLE %s", ble_is_connected() ? "conectado" : "anunciando...");
+        vTaskDelay(pdMS_TO_TICKS(2000));
     }
 }
 #endif

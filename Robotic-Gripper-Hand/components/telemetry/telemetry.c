@@ -8,8 +8,24 @@
 #include "uart.h"              
 #include "esp_log.h
 
+static const char *TAG = "arm";
+
+
 static QueueHandle_t status_queue;
 
+static void state_task (void *arg)
+{
+    char json;
+
+    while(1)
+    {
+        xQueueReceive(status_queue, &json, portMAX_DELAY);
+        uart_send(json);
+
+
+        ESP_LOGI(TAG, "Minimum free stack %u", uxTaskGetStackHighWaterMark(NULL));
+    }
+}
 
 esp_err_t telemetry_init(void)
 {

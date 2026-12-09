@@ -8,3 +8,5 @@ void uart_init(void);
 void test_arm_configuration(void);
 
 void uart_to_arm (void);
+
+esp_err_t uart_send(char *data);

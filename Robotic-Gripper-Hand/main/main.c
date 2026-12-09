@@ -94,16 +94,28 @@ static void sensor_loop(void)
 #endif
 
 /* ---------------------------------------------------------------------- */
-/* Prueba de Bluetooth LE: solo GAP (anunciarse y aceptar conexiones)      */
+/* Prueba de Bluetooth LE: GAP + comandos GATT -> cola del brazo           */
+/* Guía de prueba (nRF Connect + multímetro): components/bluetooth_LE/TEST_BLE.md */
 /* ---------------------------------------------------------------------- */
 #if CONFIG_APP_MODE_TEST_BLE
 static void test_ble(void)
 {
+    ESP_ERROR_CHECK(arm_init());   // crea la cola ANTES de que lleguen comandos
     ESP_ERROR_CHECK(ble_init());
 
+    int ticks = 0;
     while (1) {
-        ESP_LOGI(TAG, "BLE %s", ble_is_connected() ? "conectado" : "anunciando...");
-        vTaskDelay(pdMS_TO_TICKS(2000));
+        esp_err_t err = arm_process_next();   // saca un comando y "mueve" el brazo (bloquea 5 s)
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "comando BLE ejecutado");
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(100));   // cola vacía: esperar un poco
+        }
+
+        if (++ticks >= 20) {                  // ~2 s: estado de la conexión
+            ticks = 0;
+            ESP_LOGI(TAG, "BLE %s", ble_is_connected() ? "conectado" : "anunciando...");
+        }
     }
 }
 #endif

@@ -5,10 +5,9 @@
 #include "host/ble_hs.h"
 
 #include "nimble_gatt.h"
+#include "arm.h"               /* arm_cmd_t, arm_submit, CMD_BYTES_LENGTH */
 
 #define TAG "BLE_GATT"
-
-#define GATT_CMD_MAX_LEN 128   // tamaño máximo de un comando recibido (sin contar el '\0')
 
 /* ---------------------------------------------------------------------- */
 /* UUIDs de 128 bits del servicio propio del brazo                         */
@@ -36,6 +35,58 @@ static const ble_uuid128_t gatt_chr_status_uuid =
 static uint16_t gatt_status_val_handle;
 
 /* ---------------------------------------------------------------------- */
+/* Servicio de paso de comandos                                            */
+/* El cliente escribe CMD_BYTES_LENGTH (7) bytes en la característica      */
+/* Comando, en el mismo orden que por UART:                                */
+/*   [0] gripper  [1] rotation  [2] wrist  [3] elbow                       */
+/*   [4] shoulder [5] base      [6] flags                                  */
+/* Aquí solo se encola con arm_submit(); NUNCA mover los servos desde este  */
+/* callback: corre en la tarea host de NimBLE y la bloquearía.              */
+/* ---------------------------------------------------------------------- */
+static int gatt_cmd_write(uint16_t conn_handle, struct os_mbuf *om)
+{
+    uint8_t buf[CMD_BYTES_LENGTH];
+    uint16_t len = 0;
+
+    // PASO 1: el comando tiene que medir exactamente 7 bytes
+    if (OS_MBUF_PKTLEN(om) != CMD_BYTES_LENGTH) {
+        ESP_LOGW(TAG, "comando con longitud incorrecta; len=%d (esperado %d)",
+                 OS_MBUF_PKTLEN(om), CMD_BYTES_LENGTH);
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    }
+
+    // PASO 2: copiar el mbuf (puede venir fragmentado) a un buffer plano
+    int rc = ble_hs_mbuf_to_flat(om, buf, sizeof(buf), &len);
+    if (rc != 0) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+
+    ESP_LOGI(TAG, "comando recibido; conn_handle=%d", conn_handle);
+    ESP_LOG_BUFFER_HEX(TAG, buf, len);
+
+    // PASO 3: bytes -> arm_cmd_t
+    arm_cmd_t cmd = {
+        .gripper_byte  = buf[0],
+        .rotation_byte = buf[1],
+        .wrist_byte    = buf[2],
+        .elbow_byte    = buf[3],
+        .shoulder_byte = buf[4],
+        .base_byte     = buf[5],
+        .flags_byte    = buf[6],
+    };
+
+    // PASO 4: encolar (no bloquea). Si falla, el cliente ve un error de escritura
+    esp_err_t err = arm_submit(&cmd);
+    if (err != ESP_OK) {
+        // ESP_ERR_NO_MEM: cola llena | ESP_ERR_INVALID_STATE: falta arm_init()
+        ESP_LOGW(TAG, "no se pudo encolar el comando; err=%s", esp_err_to_name(err));
+        return BLE_ATT_ERR_INSUFFICIENT_RES;
+    }
+
+    return 0;
+}
+
+/* ---------------------------------------------------------------------- */
 /* Callback de acceso: NimBLE lo llama cuando el cliente lee o escribe     */
 /* ---------------------------------------------------------------------- */
 static int gatt_access_cb(uint16_t conn_handle, uint16_t attr_handle,
@@ -60,19 +111,7 @@ static int gatt_access_cb(uint16_t conn_handle, uint16_t attr_handle,
 
     case BLE_GATT_ACCESS_OP_WRITE_CHR:
         if (ble_uuid_cmp(uuid, &gatt_chr_cmd_uuid.u) == 0) {
-            char buf[GATT_CMD_MAX_LEN + 1]; // +1 para el '\0'
-            uint16_t len = 0;
-
-            // Copia el mbuf (puede venir fragmentado) a un buffer plano
-            rc = ble_hs_mbuf_to_flat(ctxt->om, buf, GATT_CMD_MAX_LEN, &len);
-            if (rc != 0) {
-                return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-            }
-            buf[len] = '\0';
-
-            ESP_LOGI(TAG, "comando recibido; conn_handle=%d len=%d: %s",
-                     conn_handle, len, buf);
-            return 0;
+            return gatt_cmd_write(conn_handle, ctxt->om);
         }
         break;
 
@@ -93,7 +132,7 @@ static const struct ble_gatt_svc_def gatt_svcs[] = {
         .uuid = &gatt_svc_uuid.u,
         .characteristics = (struct ble_gatt_chr_def[]) {
             {
-                // Comando: el cliente envía órdenes al brazo
+                // Comando: el cliente envía 7 bytes con la pose -> arm_submit()
                 .uuid = &gatt_chr_cmd_uuid.u,
                 .access_cb = gatt_access_cb,
                 .flags = BLE_GATT_CHR_F_WRITE,

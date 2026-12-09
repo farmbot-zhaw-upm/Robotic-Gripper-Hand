@@ -28,6 +28,12 @@ typedef struct
     servo_joint_t joint;
 } servo_t;
 
+typedef enum 
+{
+    GRIPPER_OPEN,
+    GRIPPER_CLOSE
+}gripper_pose;
+
 /** Configura el PWM en 'gpio' y rellena 'servo'. Se puede llamar una vez por servo. */
 esp_err_t servo_init(servo_joint_t joint, int gpio);
 

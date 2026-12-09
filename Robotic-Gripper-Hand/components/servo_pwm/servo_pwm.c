@@ -326,5 +326,19 @@ esp_err_t servo_set_coordenates (float x, float y, float z)
 
 }
 
-
+/*
+esp_err_t gripper_movement (gripper_pose position){
+    int i, status; 
+    if(position == GRIPPER_OPEN){
+        servo_controled_movement(GRIPPER_JOINT, 179, 5000); ////////////////////////////////////////REVISAR 
+    }else{
+        status = read_status(); // esto seria una funcion que leyese el estado del sensor y actualizase Goodnotes pag 15
+        for(i = 179;(status == 0 && i >= 0) ; i--){
+            servo_controled_movement(GRIPPER_JOINT, i, 10);//lo he dejado como int, 1 agarrado 0 vacio??
+            status = read_status ();
+        }
+        
+    }
+}
+*/
 

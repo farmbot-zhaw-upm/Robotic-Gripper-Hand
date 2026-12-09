@@ -52,18 +52,8 @@ static void test_servo(void)
     while (1) 
     {
         // Posición 1: Extremo A (por ejemplo, 90 grados)
-        my_pose = POSE_STANDARD;
-        ESP_LOGI("MOTOMAMI", "set angle 0");
-        arm_set_pose(&my_pose, 1000);
+        servo_set_angle(GRIPPER_JOINT, 80, 1000);
         
-
-        // Posición 2: Extremo B (vuelve a 0 grados usando la macro original)
-        //mi_pose = POSE_STANDARD;
-        my_pose.gripper_angle = 180;
-        my_pose.elbow_angle = 180;
-        my_pose.shoulder_angle = 180;
-        ESP_LOGI("MOTOMAMI", "set angle 180");
-        arm_set_pose(&my_pose, 1000);
         vTaskDelay(pdMS_TO_TICKS(3000)); // Espera a que llegue y repose
 
         

@@ -28,6 +28,12 @@ typedef struct
     servo_joint_t joint;
 } servo_t;
 
+typedef enum 
+{
+    GRIPPER_OPEN,
+    GRIPPER_CLOSE
+}gripper_pose;
+
 /** Configura el PWM en 'gpio' y rellena 'servo'. Se puede llamar una vez por servo. */
 esp_err_t servo_init(servo_joint_t joint, int gpio);
 
@@ -36,6 +42,8 @@ esp_err_t servo_init(servo_joint_t joint, int gpio);
  * No bloquea: devuelve en cuanto arranca el movimiento. fade_ms = 0 -> salto directo.
  */
 esp_err_t servo_set_angle(servo_joint_t joint, float degrees, uint32_t fade_ms);
+
+esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t fade_ms);
 
 esp_err_t servo_set_coordenates (float x, float y, float z);
 

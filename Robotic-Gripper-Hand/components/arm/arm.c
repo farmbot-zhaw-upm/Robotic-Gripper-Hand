@@ -6,10 +6,10 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 
-#define     ARM_DEMO_FADE_MS 5000
+#define     ARM_DEMO_FADE_MS 2000
 
 static QueueHandle_t command_queue;
-arm_pose_t rest_pose { .gripper_angle = 140, .rotation_angle = 69, .wrist_angle = 150, elbow_angle = 180, .shoulder_angle = 170, .base_angle = 60 };
+arm_pose_t rest_pose = { .gripper_angle = 140, .rotation_angle = 69, .wrist_angle = 150, .elbow_angle = 180, .shoulder_angle = 170, .base_angle = 60 };
 
 esp_err_t arm_init(void)
 {
@@ -25,6 +25,7 @@ esp_err_t arm_init(void)
         return ESP_ERR_NO_MEM; 
 
 
+        
     return ESP_OK;
 }
 
@@ -34,12 +35,12 @@ esp_err_t arm_set_pose(arm_pose_t *pose, uint32_t fade_ms)
     if (pose == NULL)
         return ESP_ERR_INVALID_ARG;
 
-    servo_set_angle(BASE_JOINT, pose->base_angle, fade_ms);
-    servo_set_angle(SHOULDER_JOINT, pose->shoulder_angle, fade_ms);
-    servo_set_angle(ELBOW_JOINT, pose->elbow_angle, fade_ms);
-    servo_set_angle(WRIST_JOINT, pose->wrist_angle, fade_ms);
-    servo_set_angle(ROTATION_WRIST_JOINT, pose->rotation_angle, fade_ms);
-    servo_set_angle(GRIPPER_JOINT, pose->gripper_angle, fade_ms);
+    servo_controled_movement(BASE_JOINT, pose->base_angle, fade_ms);
+    servo_controled_movement(SHOULDER_JOINT, pose->shoulder_angle, fade_ms);
+    servo_controled_movement(ELBOW_JOINT, pose->elbow_angle, fade_ms);
+    servo_controled_movement(WRIST_JOINT, pose->wrist_angle, fade_ms);
+    servo_controled_movement(ROTATION_WRIST_JOINT, pose->rotation_angle, fade_ms);
+    servo_controled_movement(GRIPPER_JOINT, pose->gripper_angle, fade_ms);
 
     return ESP_OK;
 }

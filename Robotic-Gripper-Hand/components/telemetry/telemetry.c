@@ -6,7 +6,7 @@
 #include "json_format.h"       
 #include "cJSON.h"             
 #include "uart.h"              
-#include "esp_log.h
+#include "esp_log.h"
 
 static const char *TAG = "arm";
 

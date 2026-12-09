@@ -14,8 +14,17 @@ static const char *TAG = "arm";
 static QueueHandle_t command_queue;
 static arm_pose_t rest_pose = { .gripper_angle = 140, .rotation_angle = 69, .wrist_angle = 150, .elbow_angle = 180, .shoulder_angle = 170, .base_angle = 60 };
 
+typedef enum { CMD_POSE, CMD_COORDS } arm_cmd_type_t;
 
-static void arm_task (void *arg)
+typedef struct {
+    arm_cmd_type_t type;
+    union {
+        struct { uint8_t gripper, rotation, wrist, elbow, shoulder, base, flags; } pose;
+        struct { int16_t x, y, z; } coords;
+    };
+} arm_cmd_t;
+
+static void arm_task (void *arg)  //comprobar el campo type y hacer trataiento distinto
 {
     arm_cmd_t cmd;
 

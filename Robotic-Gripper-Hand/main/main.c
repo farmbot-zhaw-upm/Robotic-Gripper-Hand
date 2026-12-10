@@ -24,6 +24,7 @@
 #include "uart.h"
 #include "bluetooth_le.h"
 
+
 /* Modulos reutilizados del hito anterior (NO incluidos en este zip) */
 #include <my_ota.h>
 #include "mqtt.h"
@@ -110,6 +111,18 @@ static void test_ble(void)
     }
 }
 #endif
+#if CONFIG_ADC_SENSOR
+static void probar_sensor (){
+    adc_sensor_init(ADC1_CH_LDR);
+    while(1){
+        gripped(ADC1_CH_LDR);
+        vTaskDelay(pdMS_TO_TICKS(500));
+    }
+    
+
+}
+
+#endif
 
 /* ---------------------------------------------------------------------- */
 /* app_main                                                                */
@@ -142,6 +155,9 @@ void app_main(void)
 #elif CONFIG_APP_MODE_TEST_BLE
     test_ble();
 
+#elif CONFIG_ADC_SENSOR
+    probar_sensor();
+
 #else /* APP_MODE_FULL */
     wifi_manager_init();
 
@@ -159,10 +175,10 @@ void app_main(void)
 
          * (BT / UART / MQTT). Ojo con PIN_SERVO_BASE, ver board_pins.h */
 
-        sensor_loop();   /* no vuelve */
+        //sensor_loop();   /* no vuelve */
     } else {
         ESP_LOGI(TAG, "No valid connection. Starting AP mode...");
-        wifi_manager_start_ap();
+        //wifi_manager_start_ap();
         wifi_portal_start();
     }
 #endif

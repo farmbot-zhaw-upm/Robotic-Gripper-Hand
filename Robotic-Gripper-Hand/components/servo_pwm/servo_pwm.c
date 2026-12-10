@@ -40,7 +40,7 @@ static const char *TAG = "SERVO";
 static float s_attack_angle_deg = 0.0f;
 
 /* Longitudes en mm: [Shoulder->Elbow, Elbow->Wrist, Wrist->PuntaPinza] */
-static const float s_lengths[3] = {105.0f, 100.0f, 180.0f};
+static const float s_lengths[3] = {105.0f, 100.0f, 175.0f};
 
 #define FABRIK_MAX_ITER   20
 #define FABRIK_TOL_MM     0.5f
@@ -191,37 +191,47 @@ esp_err_t servo_init(servo_joint_t joint, int gpio)
     return ESP_OK;
 }
 
+
+//////////////////////////////////////////////////////////////////////////////////////////
+//funtions
+//////////////////////////////////////////////////////////////////////////////////////////
+
+
 /* 
-VALE VOY A DEJAR ESTA FUNCION AQUI QUE LO QUE HARIA SERIA LIMITAR EL BRAZO DE 1-179, sin embargo creo que no seria la solucion correcta, 
-ya que no haria el movimiento correcto y acumulariamos error hasta el fin del mundo. 
-GEMINI ME HA DICHO ESTO :
-"
-Muchas veces el servo corta la fuente en 0° y 180° porque los tiempos de pulso definidos en tu código (PULSE_AT_MIN_DEG_US y PULSE_AT_MAX_DEG_US, típicamente 500 µs y 2500 µs) superan ligeramente el recorrido físico real de los engranajes.
-
-    Qué hacer: Reduce un poco ese margen en tus constantes (por ejemplo, usa 560 µs para 0° y 2440 µs para 180°). De este modo podrás seguir usando el rango 0° a 180° en tu código sin que el motor llegue a hacer tope físico.
-
-    Verificación: Envía el servo sin carga a 0° y 180°. El motor no debe emitir ningún zumbido ni vibración al detenerse y el consumo de la fuente debe caer en picado al instante de llegar.
-"
-ASI QUE NO SE EXACTAMENTE QUE QUEREIS HACER EN ESTE CASO, 
-
-
-
 
 int limit_range (servo_joint_t joint,float degrees){
     int aux; 
-    if(joint == SHOULDER_JOINT){
-        if(degrees < 5){
-            aux = 5; 
+    switch (joint){
+        case SHOULDER_JOINT:{
+            if(degrees < 5){
+                aux = 5; 
+            }
+            if(degrees > 179){
+                aux = 179;
+            } 
+            break;
         }
-    }else {
-        if(degrees < 1){
-            aux = 1; 
+        case PIN_SERVO_GRIPPER: {
+            if(degrees < 80){
+                aux = 80; 
+            }
+            if(degrees > 160){
+                aux = 160;
+            } 
+            break;      
         }
+        default : {
+            if(degrees >= 180){
+                aux = 180;
+            }
+            if(degrees <= 0){
+                aux = 1;
+            }
+            break;
+        }
+    
     }
-        
-    if(degrees > 179){
-        aux = 179;
-    }
+    
     return aux;
 
 }
@@ -268,7 +278,7 @@ esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t 
     uint32_t mid_ms = (uint32_t)(fade_ms * 0.2);
 
     servo_set_angle(joint, deg, start_ms);
-    servo_set_angle(joint, deg, start_ms);
+    servo_set_angle(joint, deg, mid_ms);
     servo_set_angle(joint, deg, start_ms);
 
     return ESP_OK;

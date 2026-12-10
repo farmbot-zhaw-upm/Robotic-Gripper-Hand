@@ -14,3 +14,5 @@ esp_err_t adc_sensor_read_raw(int channel, int *raw);
 
 /** Pasa una lectura bruta a 0..levels-1 (p.ej. levels=10 -> 0..9). */
 int adc_sensor_normalize(int raw, int levels);
+
+esp_err_t gripped (int channel);

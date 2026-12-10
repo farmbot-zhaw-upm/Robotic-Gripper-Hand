@@ -35,7 +35,7 @@
 #endif
 
 /* --- LDR en ADC1 --- */
-#define ADC1_CH_LDR  6   /* ADC1_CHANNEL_6 = GPIO34 en el ESP32 */
+#define ADC1_CH_LDR  3   /* ADC1_CHANNEL_7 = GPIO4 en el ESP32  pagina 24 manual s3*/
 
 /* --- I2C de la pantalla OLED (vienen de menuconfig / Kconfig de la libreria SSD1306) --- */
 #ifdef CONFIG_SDA_GPIO

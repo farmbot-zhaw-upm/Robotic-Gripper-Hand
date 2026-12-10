@@ -26,6 +26,9 @@ menu "Robotic arm project"
 
         config APP_MODE_TEST_BLE
             bool "Test: Bluetooth LE only (GAP advertising)"
+            
+        config ADC_SENSOR
+            bool "Test: ADC testing"
     endchoice
 
 endmenu

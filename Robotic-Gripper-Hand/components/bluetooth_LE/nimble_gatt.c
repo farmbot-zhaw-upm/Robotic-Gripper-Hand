@@ -21,10 +21,10 @@
 // RESET (posición de reposo)
 #define CMD_RESET_BASE           60
 #define CMD_RESET_SHOULDER       170
-#define CMD_RESET_ELBOW          180
+#define CMD_RESET_ELBOW          179
 #define CMD_RESET_WRIST          150
 #define CMD_RESET_ROTATION       69
-#define CMD_RESET_GRIPPER        140
+#define CMD_RESET_GRIPPER        160 // gripper cerrado
 
 // UP_RIGHT
 #define CMD_UP_RIGHT_BASE        60

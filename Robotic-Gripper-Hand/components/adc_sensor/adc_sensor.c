@@ -2,6 +2,7 @@
 #include "esp_adc/adc_oneshot.h"
 #include "adc_sensor.h"
 #include "esp_log.h"
+#include "telemetry.h"   /* telemetry_report_picked */
 
 #define ADC_FULL_SCALE  4095   /* 12 bits */
 
@@ -56,7 +57,7 @@ esp_err_t gripped (int channel){
     ESP_LOGI("raw", "Valor raw %d", raw);
     valor = adc_sensor_normalize(raw, 1);
     ESP_LOGI("Sensor", "Valor normalizado %d", valor);
-    //Actualizar telemetria
+    telemetry_report_picked(valor == 1);   // 1 = objeto agarrado
     return ESP_OK;
 
 

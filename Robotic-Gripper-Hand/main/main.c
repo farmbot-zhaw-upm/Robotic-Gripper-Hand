@@ -23,6 +23,7 @@
 #include "arm.h"
 #include "uart.h"
 #include "protocol.h"
+#include "telemetry.h"
 #include "bluetooth_le.h"
 
 
@@ -102,6 +103,8 @@ static void sensor_loop(void)
 #if CONFIG_APP_MODE_TEST_BLE
 static void test_ble(void)
 {
+    uart_init();                        // salida del JSON de estado
+    ESP_ERROR_CHECK(telemetry_init());  // antes que arm: arm_task informa nada más arrancar
     ESP_ERROR_CHECK(arm_init());   // crea la cola y arm_task ANTES de que lleguen comandos
     ESP_ERROR_CHECK(ble_init());
 
@@ -114,6 +117,8 @@ static void test_ble(void)
 #endif
 #if CONFIG_ADC_SENSOR
 static void test_sensor (){
+    uart_init();
+    ESP_ERROR_CHECK(telemetry_init());  // gripped() informa a telemetry
     adc_sensor_init(ADC1_CH_LDR);
     while(1){
         gripped(ADC1_CH_LDR);
@@ -142,11 +147,14 @@ void app_main(void)
     wifi_portal_start();
 
 #elif CONFIG_APP_MODE_TEST_UART
+    uart_init();                        // entrada (protocol) y salida (telemetry)
+    ESP_ERROR_CHECK(telemetry_init());  // antes que arm: arm_task informa nada más arrancar
     ESP_ERROR_CHECK(arm_init());
-    uart_init();
     ESP_ERROR_CHECK(protocol_init());   // arranca protocol_task y vuelve
 
 #elif CONFIG_APP_MODE_TEST_ALGORITHM
+    uart_init();
+    ESP_ERROR_CHECK(telemetry_init());
     ESP_ERROR_CHECK(arm_init());
     arm_set_coordinates(50, 50, 50);
     vTaskDelay(pdMS_TO_TICKS(3000));

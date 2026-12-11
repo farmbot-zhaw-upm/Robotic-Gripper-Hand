@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <stdbool.h>
+#include <string.h>          /* strlen */
 #include "esp_log.h"
 #include "driver/uart.h"
 #include "uart.h"

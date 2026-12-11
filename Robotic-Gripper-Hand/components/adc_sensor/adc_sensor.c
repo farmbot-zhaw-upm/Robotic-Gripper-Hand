@@ -1,8 +1,10 @@
 #include <stddef.h>
 #include "esp_adc/adc_oneshot.h"
 #include "adc_sensor.h"
+#include "esp_log.h"
 
-#define ADC_FULL_SCALE  4096   /* 12 bits */
+#define ADC_FULL_SCALE  4095   /* 12 bits */
+
 
 /* La unidad ADC1 solo se puede crear UNA vez: la comparten todos los sensores */
 static adc_oneshot_unit_handle_t s_adc1 = NULL;
@@ -42,6 +44,20 @@ int adc_sensor_normalize(int raw, int levels)
     if (raw < 0) {
         raw = 0;
     }
-    int value = (raw * levels) / ADC_FULL_SCALE;
-    return (value >= levels) ? levels - 1 : value;
+
+    return (raw > (ADC_FULL_SCALE/2)) ?  1 : 0;
+}
+
+
+esp_err_t gripped (int channel){
+    int raw = 0;
+    int valor = 0; 
+    adc_sensor_read_raw(channel, &raw);
+    ESP_LOGI("raw", "Valor raw %d", raw);
+    valor = adc_sensor_normalize(raw, 1);
+    ESP_LOGI("Sensor", "Valor normalizado %d", valor);
+    //Actualizar telemetria
+    return ESP_OK;
+
+
 }

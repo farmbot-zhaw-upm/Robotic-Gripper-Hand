@@ -106,6 +106,7 @@ static void test_ble(void)
     uart_init();                        // salida del JSON de estado
     ESP_ERROR_CHECK(telemetry_init());  // antes que arm: arm_task informa nada más arrancar
     ESP_ERROR_CHECK(arm_init());   // crea la cola y arm_task ANTES de que lleguen comandos
+    ESP_ERROR_CHECK(protocol_init());   // registra cmd_to_arm en el BLE antes de que lleguen comandos
     ESP_ERROR_CHECK(ble_init());
 
     // arm_task consume la cola y mueve el brazo; aquí solo se informa de la conexión

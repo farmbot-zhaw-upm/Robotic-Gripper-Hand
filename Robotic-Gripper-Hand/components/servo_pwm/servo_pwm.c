@@ -2,6 +2,8 @@
 #include <stdbool.h>
 #include "esp_log.h"
 #include "driver/ledc.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "servo_pwm.h"
 
 
@@ -19,6 +21,7 @@ static const char *TAG = "SERVO";
 
 static bool s_driver_ready = false;   /* timer + fade se configuran una sola vez */
 static int s_gpio_map[TOTAL_JOINTS];
+static float s_current_deg[TOTAL_JOINTS];   /* último ángulo mandado a cada servo (al arrancar, 0) */
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // functions for calculation
@@ -158,6 +161,8 @@ esp_err_t servo_set_angle(servo_joint_t joint, float degrees, uint32_t fade_ms)
 {   
     if ((joint < 0) || (joint >= TOTAL_JOINTS))
         return ESP_ERR_INVALID_ARG;
+
+    s_current_deg[joint] = degrees;
     
     uint32_t duty = degrees_to_duty(degrees);
     ledc_channel_t ch = (ledc_channel_t)joint;
@@ -184,13 +189,22 @@ esp_err_t servo_set_angle(servo_joint_t joint, float degrees, uint32_t fade_ms)
 esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t fade_ms)
 {
     //LLAMAR AQUI A LIMIT RANGE
-    float deg = degrees / 3;  
+    if ((joint < 0) || (joint >= TOTAL_JOINTS))
+        return ESP_ERR_INVALID_ARG;
+
+    float start = s_current_deg[joint];      // desde donde está ahora
+    float deg = (degrees - start) / 3;       // un tercio del recorrido
     uint32_t start_ms = (uint32_t)(fade_ms * 0.4);
     uint32_t mid_ms = (uint32_t)(fade_ms * 0.2);
 
-    servo_set_angle(joint, deg, start_ms);
-    servo_set_angle(joint, deg, mid_ms);
-    servo_set_angle(joint, deg, start_ms);
+    servo_set_angle(joint, start + deg, start_ms);
+    vTaskDelay(pdMS_TO_TICKS(start_ms));
+    servo_set_angle(joint, start + deg * 2, mid_ms);
+    vTaskDelay(pdMS_TO_TICKS(mid_ms));
+    servo_set_angle(joint, start + deg * 3, start_ms);
+    vTaskDelay(pdMS_TO_TICKS(start_ms));
+
+    
 
     return ESP_OK;
 

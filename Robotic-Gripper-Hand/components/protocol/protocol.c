@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "json_format.h"
 #include "telemetry.h"
+#include "bluetooth_le.h"   /* ble_set_rx_callback */
 
 static const char *TAG = "protocol";
 
@@ -107,6 +108,9 @@ static esp_err_t cmd_to_arm(const uint8_t *data, int len)
 
 esp_err_t protocol_init(void)
 {
+    // El BLE llamará a cmd_to_arm por puntero: sigue siendo static y bluetooth_LE no incluye protocol.h
+    ble_set_rx_callback(cmd_to_arm);
+
     if(xTaskCreate(protocol_task, "protocol_task", 4096, NULL, PROTOCOL_TASK_PRIORITY, NULL) != pdPASS) //4096 hasta medirlo con uxTaskGetStackHighWaterMark
         return ESP_FAIL;
 

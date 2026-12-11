@@ -48,6 +48,10 @@ esp_err_t arm_init(void);
 /** Mueve el brazo a la pose indicada en 'fade_ms' milisegundos. */
 esp_err_t arm_set_pose(arm_pose_t *pose, uint32_t fade_ms);
 
+/** Cinemática inversa (FABRIK): lleva la punta de la pinza a (x, y, z) en mm,
+ *  origen en el eje del hombro. ESP_ERR_INVALID_ARG si no es alcanzable. */
+esp_err_t arm_set_coordinates(float x, float y, float z);
+
 esp_err_t arm_submit (const arm_cmd_t *cmd);
 
 // Provisional: procesa un comando de la cola. Esto lo hará una tarea próximamente.

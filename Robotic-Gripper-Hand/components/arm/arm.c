@@ -1,4 +1,6 @@
 #include <stddef.h>          /* NULL */
+#include <stdbool.h>
+#include <math.h>            /* FABRIK: sqrtf, atan2f... */
 #include "arm.h"             /* siempre el primero */
 #include "servo_pwm.h"       /* servo_set_angle, joints */
 #include "board_pins.h"
@@ -9,7 +11,7 @@
 #include "telemetry.h"         /* telemetry_report_arm, status_t */
 
 #define ARM_DEMO_FADE_MS 2000
-#define ARM_COORDS_FADE_MS 5000   // el fade que usa servo_set_coordenates por dentro
+#define ARM_COORDS_FADE_MS 5000   // el fade que usa arm_set_coordinates por dentro
 #define ARM_TASK_PRIORITY 5
 
 // Códigos de error que se reportan a telemetry
@@ -20,6 +22,146 @@
 static const char *TAG = "arm";
 static QueueHandle_t command_queue;
 static arm_pose_t rest_pose = { .gripper_angle = 140, .rotation_angle = 69, .wrist_angle = 150, .elbow_angle = 180, .shoulder_angle = 170, .base_angle = 60 };
+
+/*
+ * !!! REVISAR (FABRIK): esta parte NO es el codigo original de la rama 'algorithm'.
+ * El original usaba la libreria Fabrik2D de Arduino (C++), que no existe en ESP-IDF:
+ *     Fabrik2D fabrik(4, lengths);
+ *     fabrik.solve2(x, y, z, tool_angle, lengths);
+ *     fabrik.getBaseAngle();  fabrik.getAngle(0..2);
+ * Se ha reescrito en C con la misma idea (en el merge con arm-uart):
+ *   - La base se calcula con atan2(y, x).
+ *   - Con el angulo de ataque fijo se calcula donde queda la muneca (a L3 de la punta)
+ *     y FABRIK resuelve solo hombro -> codo -> muneca (antes solve2 hacia toda la cadena).
+ *   - Se renombran Atack_angle -> s_attack_angle_deg y lengths -> s_lengths (mismos valores).
+ *   - Nuevo: limite 0..180 (clamp_deg) y error si el punto no es alcanzable.
+ * Partes afectadas: estas variables, clamp_deg, place_at_distance, fabrik_solve
+ * y arm_set_coordinates (todas marcadas con "REVISAR (FABRIK)").
+ * Movido de servo_pwm.c a arm.c: servo_pwm mueve un servo; la cinematica es del brazo.
+ * Pendiente: desfase/sentido de cada servo (el codo sale negativo y se queda en 0).
+ */
+////////////Variables para el fabrik  -- REVISAR (FABRIK)
+/* Angulo de ataque de la pinza respecto a la horizontal, en grados.
+ * Fijo a 0 para que entre de frente; se puede hacer configurable por el usuario. */
+static float s_attack_angle_deg = 0.0f;
+
+/* Longitudes en mm: [Shoulder->Elbow, Elbow->Wrist, Wrist->PuntaPinza] */
+static const float s_lengths[3] = {105.0f, 100.0f, 175.0f};
+
+#define FABRIK_MAX_ITER   20
+#define FABRIK_TOL_MM     0.5f
+
+typedef struct { float r; float z; } point2d_t;   /* r = distancia horizontal, z = altura */
+
+/* Posiciones del codo y la muneca de la ultima solucion. FABRIK parte de aqui,
+ * asi el brazo no cambia de configuracion (codo arriba) entre llamadas. */
+static point2d_t s_elbow = {0.0f, 120.0f};
+static point2d_t s_wrist = {120.0f, 120.0f};
+
+/* REVISAR (FABRIK): funciones auxiliares nuevas, no estaban en 'algorithm' */
+static float clamp_deg(float deg)
+{
+    if (deg < SERVO_ANGLE_MIN_DEG) return SERVO_ANGLE_MIN_DEG;
+    if (deg > SERVO_ANGLE_MAX_DEG) return SERVO_ANGLE_MAX_DEG;
+    return deg;
+}
+
+/* Coloca 'p' a distancia 'len' de 'anchor', en la direccion anchor->p */
+static point2d_t place_at_distance(point2d_t anchor, point2d_t p, float len)
+{
+    float dr = p.r - anchor.r;
+    float dz = p.z - anchor.z;
+    float d  = sqrtf(dr * dr + dz * dz);
+    if (d < 1e-6f) {            /* puntos coincidentes: direccion arbitraria */
+        dr = 0.0f; dz = 1.0f; d = 1.0f;
+    }
+    point2d_t out = { anchor.r + dr * len / d, anchor.z + dz * len / d };
+    return out;
+}
+
+/*
+ * REVISAR (FABRIK): sustituye a fabrik.solve2() de la libreria Fabrik2D.
+ * FABRIK de 2 segmentos en el plano del brazo. El hombro esta fijo en (0,0).
+ * Mueve s_elbow y s_wrist para que la muneca llegue a 'target'.
+ * Devuelve false si el objetivo esta fuera del alcance.
+ */
+static bool fabrik_solve(point2d_t target)
+{
+    const point2d_t shoulder = {0.0f, 0.0f};
+    const float l1 = s_lengths[0];
+    const float l2 = s_lengths[1];
+
+    float dist = sqrtf(target.r * target.r + target.z * target.z);
+    if (dist > l1 + l2 || dist < fabsf(l1 - l2))
+        return false;
+
+    for (int i = 0; i < FABRIK_MAX_ITER; i++) {
+        /* Hacia atras: la muneca al objetivo, el codo detras */
+        s_wrist = target;
+        s_elbow = place_at_distance(s_wrist, s_elbow, l2);
+
+        /* Hacia delante: el codo vuelve a su distancia del hombro */
+        s_elbow = place_at_distance(shoulder, s_elbow, l1);
+        s_wrist = place_at_distance(s_elbow, s_wrist, l2);
+
+        float er = s_wrist.r - target.r;
+        float ez = s_wrist.z - target.z;
+        if (sqrtf(er * er + ez * ez) < FABRIK_TOL_MM)
+            break;
+    }
+    return true;
+}
+
+/*
+ * REVISAR (FABRIK): pasos 2-5 reescritos sin Fabrik2D; pasos 1, 6 y 7 como en 'algorithm'.
+ * Mueve la punta de la pinza a (x, y, z) en mm, con origen en el eje del hombro.
+ * Devuelve ESP_ERR_INVALID_ARG (sin mover nada) si el punto no es alcanzable.
+ */
+esp_err_t arm_set_coordinates(float x, float y, float z)
+{
+    //1. angulo de ataque --> lo dejamos fijo para que entre de frente, se puede cambiar para que lo seleccione el usuario
+    float tool_angle = s_attack_angle_deg * ((float)M_PI / 180.0f); //radianes
+
+    //2. La base gira hacia el punto; el resto del brazo trabaja en ese plano vertical
+    float rad_base = atan2f(y, x);
+    float r = sqrtf(x * x + y * y);
+
+    //3. Con el angulo de ataque fijo, la muneca queda a L3 de la punta
+    point2d_t wrist_target = {
+        r - s_lengths[2] * cosf(tool_angle),
+        z - s_lengths[2] * sinf(tool_angle)
+    };
+
+    //4. Fabrik (hombro -> codo -> muneca)
+    if (!fabrik_solve(wrist_target)) {
+        ESP_LOGW(TAG, "Target (%.1f, %.1f, %.1f) out of reach", x, y, z);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    //5. Sacar los angulos (cada uno relativo al segmento anterior)
+    float abs_upper    = atan2f(s_elbow.z, s_elbow.r);
+    float abs_forearm  = atan2f(s_wrist.z - s_elbow.z, s_wrist.r - s_elbow.r);
+    float rad_shoulder = abs_upper;
+    float rad_elbow    = abs_forearm - abs_upper;
+    float rad_wrist    = tool_angle - abs_forearm;
+
+    //6. Pasar radianes a grados para usar nuestra funcion
+    //////Aqui puedo sumar un desfase de cada motor, podria ser interesante ya que cada motor varia bastante
+    const float k = 180.0f / (float)M_PI;
+    float deg_base     = clamp_deg(rad_base     * k);
+    float deg_shoulder = clamp_deg(rad_shoulder * k);
+    float deg_elbow    = clamp_deg(rad_elbow    * k);
+    float deg_wrist    = clamp_deg(rad_wrist    * k);
+
+    //7. Pasar la posicion
+    servo_controled_movement(BASE_JOINT, deg_base, 5000);
+    servo_controled_movement(SHOULDER_JOINT, deg_shoulder, 5000);
+    servo_controled_movement(ELBOW_JOINT, deg_elbow, 5000);
+    servo_controled_movement(WRIST_JOINT, deg_wrist, 5000);
+
+    return ESP_OK;
+
+}
 
 
 static void report(status_t status, int error, const arm_pose_t *pose)
@@ -74,8 +216,7 @@ static void arm_task (void *arg)
 
             case CMD_COORDS:
                 report(STATUS_BUSY, NO_ERROR, NULL);
-                // Provisional: el FABRIK sigue en servo_pwm (punto 13: moverlo a arm)
-                if (servo_set_coordenates(cmd.coords.x, cmd.coords.y, cmd.coords.z) != ESP_OK) // Función que irá en el arm
+                if (arm_set_coordinates(cmd.coords.x, cmd.coords.y, cmd.coords.z) != ESP_OK)
                 {
                     ESP_LOGW(TAG, "unreachable point x=%d y=%d z=%d", cmd.coords.x, cmd.coords.y, cmd.coords.z);
                     report(STATUS_ERROR, ARM_ERR_UNREACHABLE, NULL);

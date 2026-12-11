@@ -45,5 +45,4 @@ esp_err_t servo_set_angle(servo_joint_t joint, float degrees, uint32_t fade_ms);
 
 esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t fade_ms);
 
-esp_err_t servo_set_coordenates (float x, float y, float z);
 

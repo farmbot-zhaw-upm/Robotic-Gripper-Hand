@@ -7,6 +7,7 @@
 #include "host/ble_hs.h"
 
 #include "nimble_gatt.h"
+#include "bluetooth_le.h"      /* ble_rx_cb_t */
 #include "arm.h"               /* arm_cmd_t, arm_submit, CMD_BYTES_LENGTH */
 
 #define TAG "BLE_GATT"
@@ -95,6 +96,14 @@ static const gatt_word_cmd_t gatt_word_cmds[] = {
     { "UP_RIGHT", GATT_CMD_POSE(CMD_UP_RIGHT_BASE, CMD_UP_RIGHT_SHOULDER, CMD_UP_RIGHT_ELBOW, CMD_UP_RIGHT_WRIST, CMD_UP_RIGHT_ROTATION, CMD_UP_RIGHT_GRIPPER) },
 };
 
+// Quien trata las tramas de 7 bytes (cmd_to_arm): lo registra protocol
+static ble_rx_cb_t s_rx_cb = NULL;
+
+void ble_set_rx_callback(ble_rx_cb_t cb)
+{
+    s_rx_cb = cb;
+}
+
 // Encola el comando (no bloquea). Si falla, el cliente ve un error de escritura
 static int gatt_cmd_submit(const arm_cmd_t *cmd)
 {
@@ -156,26 +165,9 @@ static int gatt_cmd_write(uint16_t conn_handle, struct os_mbuf *om)
         return gatt_cmd_submit(&entry->cmd);
     }
 
-    // PASO 4: formato binario de 7 bytes -> arm_cmd_t
-    if (len == CMD_BYTES_LENGTH) {
-        arm_cmd_t cmd = {
-            .type = CMD_POSE,
-            .pose = {
-                .gripper  = buf[0],
-                .rotation = buf[1],
-                .wrist    = buf[2],
-                .elbow    = buf[3],
-                .shoulder = buf[4],
-                .base     = buf[5],
-                .flags    = buf[6],
-            },
-        };
-        ESP_LOGI(TAG, "binary command -> [G=%u R=%u W=%u E=%u S=%u B=%u F=%u]",
-                 cmd.pose.gripper,  cmd.pose.rotation,
-                 cmd.pose.wrist,    cmd.pose.elbow,
-                 cmd.pose.shoulder, cmd.pose.base,
-                 cmd.pose.flags);
-        return gatt_cmd_submit(&cmd);
+    // PASO 4: formato binario de 7 bytes -> protocol (cmd_to_arm) por el callback
+    if (len == CMD_BYTES_LENGTH && s_rx_cb != NULL) {
+        return (s_rx_cb(buf, len) == ESP_OK) ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
     }
 
     ESP_LOGW(TAG, "unknown command or wrong length; len=%d (expected %d bytes or RESET/UP_RIGHT)",

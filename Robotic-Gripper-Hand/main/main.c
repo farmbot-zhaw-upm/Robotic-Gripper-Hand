@@ -87,7 +87,7 @@ static void sensor_loop(void)
             seven_seg_show(level);
             oled_view_show_level("LDR", level, DISPLAY_LEVELS - 1);
 #if CONFIG_APP_MODE_FULL
-            mqtt_publish_json("luz", raw);
+            mqtt_publish_json("light", raw);
 #endif
         }
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -107,13 +107,13 @@ static void test_ble(void)
 
     // arm_task consume la cola y mueve el brazo; aquí solo se informa de la conexión
     while (1) {
-        ESP_LOGI(TAG, "BLE %s", ble_is_connected() ? "conectado" : "anunciando...");
+        ESP_LOGI(TAG, "BLE %s", ble_is_connected() ? "connected" : "advertising...");
         vTaskDelay(pdMS_TO_TICKS(2000));
     }
 }
 #endif
 #if CONFIG_ADC_SENSOR
-static void probar_sensor (){
+static void test_sensor (){
     adc_sensor_init(ADC1_CH_LDR);
     while(1){
         gripped(ADC1_CH_LDR);
@@ -157,7 +157,7 @@ void app_main(void)
     test_ble();
 
 #elif CONFIG_ADC_SENSOR
-    probar_sensor();
+    test_sensor();
 
 #else /* APP_MODE_FULL */
     wifi_manager_init();
@@ -169,7 +169,7 @@ void app_main(void)
         }
 
         if (ble_init() != ESP_OK) {
-            ESP_LOGW(TAG, "Bluetooth LE no disponible");
+            ESP_LOGW(TAG, "Bluetooth LE not available");
         }
 
         /* TODO brazo: aqui se inicializara servo_pwm y el control remoto

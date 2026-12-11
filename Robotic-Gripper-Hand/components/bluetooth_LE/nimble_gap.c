@@ -16,7 +16,7 @@
 #include "nimble_gatt.h"
 
 #define TAG "BLE"
-#define NOMBRE_ESP32 "ESP32"
+#define ESP32_DEVICE_NAME "ESP32"
 
 static void start_advertising(void);
 static void on_sync(void);
@@ -42,7 +42,7 @@ static void start_advertising(void)
     // configura los campos para el advertising
     rc = ble_gap_adv_set_fields(&fields);
     if (rc != 0) {
-        ESP_LOGE(TAG, "error al definir el anuncio; rc=%d", rc);
+        ESP_LOGE(TAG, "failed to set advertising data; rc=%d", rc);
         return;
     }
 
@@ -55,7 +55,7 @@ static void start_advertising(void)
     rc = ble_gap_adv_start(own_addr_type, NULL, BLE_HS_FOREVER,
                            &params, gap_event_cb, NULL);
     if (rc != 0) {
-        ESP_LOGE(TAG, "error al iniciar advertising; rc=%d", rc);
+        ESP_LOGE(TAG, "failed to start advertising; rc=%d", rc);
     }
 }
 
@@ -65,13 +65,13 @@ static void on_sync(void) // NimBLE lo ejecuta cuando host y controlador ya se h
 
     rc = ble_hs_util_ensure_addr(0);
     if (rc != 0) {
-        ESP_LOGE(TAG, "no hay dirección válida; rc=%d", rc);
+        ESP_LOGE(TAG, "no valid address; rc=%d", rc);
         return;
     }
 
     rc = ble_hs_id_infer_auto(0, &own_addr_type);
     if (rc != 0) {
-        ESP_LOGE(TAG, "error al elegir tipo de dirección; rc=%d", rc);
+        ESP_LOGE(TAG, "failed to infer address type; rc=%d", rc);
         return;
     }
 
@@ -86,17 +86,17 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
         if (event->connect.status == 0) {
             // Conexión establecida
             g_conn_handle = event->connect.conn_handle;
-            ESP_LOGI(TAG, "conectado; conn_handle=%d", g_conn_handle);
+            ESP_LOGI(TAG, "connected; conn_handle=%d", g_conn_handle);
         } else {
             // El intento de conexión falló: volver a anunciarse
-            ESP_LOGW(TAG, "fallo de conexión; status=%d", event->connect.status);
+            ESP_LOGW(TAG, "connection failed; status=%d", event->connect.status);
             g_conn_handle = BLE_HS_CONN_HANDLE_NONE;
             start_advertising();
         }
         break;
 
     case BLE_GAP_EVENT_DISCONNECT:
-        ESP_LOGI(TAG, "desconectado; reason=%d", event->disconnect.reason);
+        ESP_LOGI(TAG, "disconnected; reason=%d", event->disconnect.reason);
         g_conn_handle = BLE_HS_CONN_HANDLE_NONE;
         // Aquí pararías el brazo por seguridad, si se pierde la conexión
         start_advertising();                       // volver a ser visible
@@ -104,17 +104,17 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
 
     case BLE_GAP_EVENT_ADV_COMPLETE:
         // Solo ocurre si el advertising tenía duración limitada
-        ESP_LOGI(TAG, "advertising terminado; reason=%d", event->adv_complete.reason);
+        ESP_LOGI(TAG, "advertising complete; reason=%d", event->adv_complete.reason);
         start_advertising();
         break;
 
     case BLE_GAP_EVENT_MTU:
-        ESP_LOGI(TAG, "MTU actualizado; conn_handle=%d mtu=%d",
+        ESP_LOGI(TAG, "MTU updated; conn_handle=%d mtu=%d",
                  event->mtu.conn_handle, event->mtu.value);
         break;
 
     case BLE_GAP_EVENT_SUBSCRIBE:
-        ESP_LOGI(TAG, "suscripción; attr_handle=%d notify=%d indicate=%d",
+        ESP_LOGI(TAG, "subscribe; attr_handle=%d notify=%d indicate=%d",
                  event->subscribe.attr_handle,
                  event->subscribe.cur_notify,
                  event->subscribe.cur_indicate);
@@ -122,7 +122,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
 
     default:
         // Durante el desarrollo: ver qué otros eventos llegan
-        ESP_LOGD(TAG, "evento no gestionado; type=%d", event->type);
+        ESP_LOGD(TAG, "unhandled event; type=%d", event->type);
         break;
     }
 
@@ -131,7 +131,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
 
 static void host_task(void *param)
 {
-    ESP_LOGI(TAG, "tarea del host iniciada");
+    ESP_LOGI(TAG, "host task started");
 
     nimble_port_run();                 // bucle que espera eventos del host (como una conexion) y los despacha con 
 
@@ -150,13 +150,13 @@ esp_err_t ble_init(void)
         ret = nvs_flash_init();
     }
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "error al iniciar NVS; err=%s", esp_err_to_name(ret));
+        ESP_LOGE(TAG, "failed to init NVS; err=%s", esp_err_to_name(ret));
         return ret;
     }
 
     ret = nimble_port_init(); // controlador + host NimBLE
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "error al iniciar NimBLE; err=%s", esp_err_to_name(ret));
+        ESP_LOGE(TAG, "failed to init NimBLE; err=%s", esp_err_to_name(ret));
         return ret;
     }
 
@@ -167,13 +167,13 @@ esp_err_t ble_init(void)
 
     int rc = gatt_svc_init();           // servicio propio del brazo (nimble_gatt.c)
     if (rc != 0) {
-        ESP_LOGE(TAG, "error al registrar el servicio GATT; rc=%d", rc);
+        ESP_LOGE(TAG, "failed to register GATT service; rc=%d", rc);
         return ESP_FAIL;
     }
 
-    rc = ble_svc_gap_device_name_set(NOMBRE_ESP32);
+    rc = ble_svc_gap_device_name_set(ESP32_DEVICE_NAME);
     if (rc != 0) {
-        ESP_LOGE(TAG, "error al poner el nombre; rc=%d", rc);
+        ESP_LOGE(TAG, "failed to set device name; rc=%d", rc);
         return ESP_FAIL;
     }
 

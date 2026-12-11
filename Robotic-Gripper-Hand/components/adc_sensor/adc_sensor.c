@@ -52,12 +52,12 @@ int adc_sensor_normalize(int raw, int levels)
 
 esp_err_t gripped (int channel){
     int raw = 0;
-    int valor = 0; 
+    int value = 0; 
     adc_sensor_read_raw(channel, &raw);
-    ESP_LOGI("raw", "Valor raw %d", raw);
-    valor = adc_sensor_normalize(raw, 1);
-    ESP_LOGI("Sensor", "Valor normalizado %d", valor);
-    telemetry_report_picked(valor == 1);   // 1 = objeto agarrado
+    ESP_LOGI("raw", "Raw value %d", raw);
+    value = adc_sensor_normalize(raw, 1);
+    ESP_LOGI("Sensor", "Normalized value %d", value);
+    telemetry_report_picked(value == 1);   // 1 = objeto agarrado
     return ESP_OK;
 
 

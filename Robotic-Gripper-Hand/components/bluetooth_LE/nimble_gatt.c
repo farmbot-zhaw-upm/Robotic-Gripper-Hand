@@ -101,7 +101,7 @@ static int gatt_cmd_submit(const arm_cmd_t *cmd)
     esp_err_t err = arm_submit(cmd);
     if (err != ESP_OK) {
         // ESP_ERR_NO_MEM: cola llena | ESP_ERR_INVALID_STATE: falta arm_init()
-        ESP_LOGW(TAG, "no se pudo encolar el comando; err=%s", esp_err_to_name(err));
+        ESP_LOGW(TAG, "could not queue the command; err=%s", esp_err_to_name(err));
         return BLE_ATT_ERR_INSUFFICIENT_RES;
     }
     return 0;
@@ -131,7 +131,7 @@ static int gatt_cmd_write(uint16_t conn_handle, struct os_mbuf *om)
 
     // PASO 1: descartar vacío o lo que no cabe en ningún formato
     if (len == 0 || len > GATT_CMD_MAX_LEN) {
-        ESP_LOGW(TAG, "comando con longitud incorrecta; len=%d", len);
+        ESP_LOGW(TAG, "command with wrong length; len=%d", len);
         return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     }
 
@@ -141,13 +141,13 @@ static int gatt_cmd_write(uint16_t conn_handle, struct os_mbuf *om)
         return BLE_ATT_ERR_UNLIKELY;
     }
 
-    ESP_LOGI(TAG, "comando recibido; conn_handle=%d len=%d", conn_handle, len);
+    ESP_LOGI(TAG, "command received; conn_handle=%d len=%d", conn_handle, len);
     ESP_LOG_BUFFER_HEX(TAG, buf, len);
 
     // PASO 3: palabras predefinidas de la app
     const gatt_word_cmd_t *entry = gatt_translate_word(buf, len);
     if (entry != NULL) {
-        ESP_LOGI(TAG, "comando '%s' -> [G=%u R=%u W=%u E=%u S=%u B=%u F=%u]",
+        ESP_LOGI(TAG, "command '%s' -> [G=%u R=%u W=%u E=%u S=%u B=%u F=%u]",
                  entry->word,
                  entry->cmd.pose.gripper,  entry->cmd.pose.rotation,
                  entry->cmd.pose.wrist,    entry->cmd.pose.elbow,
@@ -170,7 +170,7 @@ static int gatt_cmd_write(uint16_t conn_handle, struct os_mbuf *om)
                 .flags    = buf[6],
             },
         };
-        ESP_LOGI(TAG, "comando binario -> [G=%u R=%u W=%u E=%u S=%u B=%u F=%u]",
+        ESP_LOGI(TAG, "binary command -> [G=%u R=%u W=%u E=%u S=%u B=%u F=%u]",
                  cmd.pose.gripper,  cmd.pose.rotation,
                  cmd.pose.wrist,    cmd.pose.elbow,
                  cmd.pose.shoulder, cmd.pose.base,
@@ -178,7 +178,7 @@ static int gatt_cmd_write(uint16_t conn_handle, struct os_mbuf *om)
         return gatt_cmd_submit(&cmd);
     }
 
-    ESP_LOGW(TAG, "comando no reconocido o longitud incorrecta; len=%d (esperado %d bytes o RESET/UP_RIGHT)",
+    ESP_LOGW(TAG, "unknown command or wrong length; len=%d (expected %d bytes or RESET/UP_RIGHT)",
              len, CMD_BYTES_LENGTH);
     return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
 }
@@ -257,14 +257,14 @@ int gatt_svc_init(void)
     // PASO 1: reservar memoria para los servicios, características y descriptores
     rc = ble_gatts_count_cfg(gatt_svcs);
     if (rc != 0) {
-        ESP_LOGE(TAG, "error al contar la configuración GATT; rc=%d", rc);
+        ESP_LOGE(TAG, "failed to count GATT config; rc=%d", rc);
         return rc;
     }
 
     // PASO 2: añadir la tabla; se registra de verdad cuando arranca el host
     rc = ble_gatts_add_svcs(gatt_svcs);
     if (rc != 0) {
-        ESP_LOGE(TAG, "error al añadir los servicios GATT; rc=%d", rc);
+        ESP_LOGE(TAG, "failed to add GATT services; rc=%d", rc);
         return rc;
     }
 

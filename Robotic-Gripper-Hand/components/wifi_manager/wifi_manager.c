@@ -128,7 +128,7 @@ bool wifi_manager_connect_saved(void)
     bool connected = false;
 
     if (err == ESP_OK) {
-        nvs_get_i32(wifi_nvs, "num_redes", &num_networks);
+        nvs_get_i32(wifi_nvs, "num_networks", &num_networks);
         ESP_LOGI(TAG, "Found %ld saved networks", (long)num_networks);
 
         for (int i = 0; i < num_networks && !connected; i++) {

@@ -125,7 +125,7 @@ static esp_err_t save_post_handler(httpd_req_t *req)
     nvs_handle_t wifi_nvs;
     if (nvs_open("WIFI", NVS_READWRITE, &wifi_nvs) == ESP_OK) {
         int32_t num_networks = 0;
-        nvs_get_i32(wifi_nvs, "num_redes", &num_networks);
+        nvs_get_i32(wifi_nvs, "num_networks", &num_networks);
 
         char key_ssid[20];
         char key_pass[20];
@@ -134,7 +134,7 @@ static esp_err_t save_post_handler(httpd_req_t *req)
 
         nvs_set_str(wifi_nvs, key_ssid, new_ssid);
         nvs_set_str(wifi_nvs, key_pass, new_pass);
-        nvs_set_i32(wifi_nvs, "num_redes", num_networks + 1);   /* una red mas */
+        nvs_set_i32(wifi_nvs, "num_networks", num_networks + 1);   /* una red mas */
         nvs_commit(wifi_nvs);
         nvs_close(wifi_nvs);
 

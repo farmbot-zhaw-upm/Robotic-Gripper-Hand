@@ -6,6 +6,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "json_format.h"
+#include "telemetry.h"
 
 static const char *TAG = "protocol";
 
@@ -35,8 +36,11 @@ static esp_err_t parse_JSON (const uint8_t *data, int len, arm_cmd_t *cmd, bool 
     if (err != ESP_OK)
         return err;
 
-    if (in.has_battery) // TODO (punto 9): state_set_rover_battery cuando exista system_state
+    if (in.has_battery)
+    {
         ESP_LOGI(TAG, "rover battery %d", in.battery);
+        telemetry_report_battery((uint8_t)in.battery);
+    }
 
     *has_cmd = in.has_coords;   // un JSON puede traer solo la batería
     if (in.has_coords)

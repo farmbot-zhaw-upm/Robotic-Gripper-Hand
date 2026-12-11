@@ -49,8 +49,11 @@ esp_err_t uart_send(char *data)
 int uart_receive(uint8_t *buffer, size_t len, uint32_t timeout_ms)
 {
   int bytes_read = uart_read_bytes(uart_num, buffer, len, pdMS_TO_TICKS(timeout_ms));
-  ESP_LOGI("UART", "Received %d bytes", len);
-  ESP_LOG_BUFFER_HEX("UART", buffer, len);
+  if (bytes_read > 0)
+  {
+    ESP_LOGI("UART", "Received %d bytes", bytes_read);
+    ESP_LOG_BUFFER_HEX("UART", buffer, bytes_read);
+  }
   
   return bytes_read;
 }

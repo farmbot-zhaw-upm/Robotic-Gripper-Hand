@@ -66,13 +66,16 @@ static int gatt_cmd_write(uint16_t conn_handle, struct os_mbuf *om)
 
     // PASO 3: bytes -> arm_cmd_t
     arm_cmd_t cmd = {
-        .gripper_byte  = buf[0],
-        .rotation_byte = buf[1],
-        .wrist_byte    = buf[2],
-        .elbow_byte    = buf[3],
-        .shoulder_byte = buf[4],
-        .base_byte     = buf[5],
-        .flags_byte    = buf[6],
+        .type = CMD_POSE,
+        .pose = {
+            .gripper  = buf[0],
+            .rotation = buf[1],
+            .wrist    = buf[2],
+            .elbow    = buf[3],
+            .shoulder = buf[4],
+            .base     = buf[5],
+            .flags    = buf[6],
+        },
     };
 
     // PASO 4: encolar (no bloquea). Si falla, el cliente ve un error de escritura

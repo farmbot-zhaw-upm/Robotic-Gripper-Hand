@@ -8,23 +8,14 @@
 #include "esp_log.h"
 
 #define ARM_DEMO_FADE_MS 2000
+#define ARM_COORDS_FADE_MS 5000   // el fade que usa servo_set_coordenates por dentro
 #define ARM_TASK_PRIORITY 5
 
 static const char *TAG = "arm";
 static QueueHandle_t command_queue;
 static arm_pose_t rest_pose = { .gripper_angle = 140, .rotation_angle = 69, .wrist_angle = 150, .elbow_angle = 180, .shoulder_angle = 170, .base_angle = 60 };
 
-typedef enum { CMD_POSE, CMD_COORDS } arm_cmd_type_t;
-
-typedef struct {
-    arm_cmd_type_t type;
-    union {
-        struct { uint8_t gripper, rotation, wrist, elbow, shoulder, base, flags; } pose;
-        struct { int16_t x, y, z; } coords;
-    };
-} arm_cmd_t;
-
-static void arm_task (void *arg)  //comprobar el campo type y hacer trataiento distinto
+static void arm_task (void *arg)
 {
     arm_cmd_t cmd;
 
@@ -33,17 +24,35 @@ static void arm_task (void *arg)  //comprobar el campo type y hacer trataiento d
         xQueueReceive(command_queue, &cmd, portMAX_DELAY);
         //Informar del estado de si está IDLE o BUSY
 
-        arm_pose_t pose = {
-            .gripper_angle  = cmd.gripper_byte,
-            .rotation_angle = cmd.rotation_byte,
-            .wrist_angle    = cmd.wrist_byte,
-            .elbow_angle    = cmd.elbow_byte,
-            .shoulder_angle = cmd.shoulder_byte,
-            .base_angle     = cmd.base_byte,
-        };
+        switch (cmd.type)
+        {
+            case CMD_POSE:
+            {
+                arm_pose_t pose = {
+                    .gripper_angle  = cmd.pose.gripper,
+                    .rotation_angle = cmd.pose.rotation,
+                    .wrist_angle    = cmd.pose.wrist,
+                    .elbow_angle    = cmd.pose.elbow,
+                    .shoulder_angle = cmd.pose.shoulder,
+                    .base_angle     = cmd.pose.base,
+                };
+                arm_set_pose(&pose, ARM_DEMO_FADE_MS);
+                vTaskDelay(pdMS_TO_TICKS(ARM_DEMO_FADE_MS));
+                break;
+            }
 
-        arm_set_pose(&pose, ARM_DEMO_FADE_MS);
-        vTaskDelay(pdMS_TO_TICKS(ARM_DEMO_FADE_MS));
+            case CMD_COORDS:
+                // Provisional: el FABRIK sigue en servo_pwm (punto 13: moverlo a arm)
+                if (servo_set_coordenates(cmd.coords.x, cmd.coords.y, cmd.coords.z) != ESP_OK)
+                    ESP_LOGW(TAG, "unreachable point x=%d y=%d z=%d", cmd.coords.x, cmd.coords.y, cmd.coords.z);
+                else
+                    vTaskDelay(pdMS_TO_TICKS(ARM_COORDS_FADE_MS));
+                break;
+
+            default:
+                ESP_LOGW(TAG, "unknown command type %d", (int)cmd.type);
+                break;
+        }
 
         //Informar del estado DONE
 

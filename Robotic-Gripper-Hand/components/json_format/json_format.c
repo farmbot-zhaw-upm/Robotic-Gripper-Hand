@@ -7,15 +7,7 @@
 
 static const char *TAG = "json_format";
 
-static const char *const status_str[] =
-{
-    [STATUS_DONE]  = "done",
-    [STATUS_BUSY]  = "busy",
-    [STATUS_IDLE]  = "idle",
-    [STATUS_ERROR] = "error"
-};
 
-#define STATUS_COUNT (sizeof(status_str) / sizeof(status_str[0])) 
 static bool time_string(char *buf, size_t len)
 {
     time_t t = time(NULL);
@@ -27,11 +19,11 @@ static bool time_string(char *buf, size_t len)
     return strftime(buf, len, "%H:%M:%S", &tm_buf) != 0;
 }
 
-char *json_format_build(status_t status_code, int error_code)
+char *json_format_build(const char *status, int error_code)
 {
-    if ((size_t)status_code >= STATUS_COUNT || status_str[status_code] == NULL)    
+    if (status == NULL)
     {
-        ESP_LOGE(TAG, "invalid status %d", (int)status_code);
+        ESP_LOGE(TAG, "invalid status");
         return NULL;
     }
 
@@ -39,7 +31,7 @@ char *json_format_build(status_t status_code, int error_code)
     if (root == NULL)
         return NULL;
 
-    cJSON_AddStringToObject(root, "status", status_str[status_code]);
+    cJSON_AddStringToObject(root, "status", status);
 
     cJSON_AddNumberToObject(root, "error", error_code);   //código real por definir 
 

@@ -26,7 +26,7 @@ typedef struct
  */
 typedef enum { CMD_POSE, CMD_COORDS } arm_cmd_type_t;
 
-/* 'type' dice qué parte de la unión es válida: se escribe al rellenar y se mira al leer */
+
 typedef struct
 {
     arm_cmd_type_t type;

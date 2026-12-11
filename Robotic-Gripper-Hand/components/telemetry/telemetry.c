@@ -8,19 +8,28 @@
 #include "uart.h"              
 #include "esp_log.h"
 
-static const char *TAG = "arm";
+static const char *TAG = "telemetry";
+
+static const char *const status_str[] =
+{
+    [STATUS_DONE]  = "done",
+    [STATUS_BUSY]  = "busy",
+    [STATUS_IDLE]  = "idle",
+    [STATUS_ERROR] = "error"
+};
 
 
 static QueueHandle_t status_queue;
 
+
 static void state_task (void *arg)
 {
-    char json;
+    char data;
 
     while(1)
     {
-        xQueueReceive(status_queue, &json, portMAX_DELAY);
-        uart_send(json);
+        xQueueReceive(status_queue, &data, portMAX_DELAY);
+        uart_send(data);
 
 
         ESP_LOGI(TAG, "Minimum free stack %u", uxTaskGetStackHighWaterMark(NULL));
@@ -44,11 +53,11 @@ esp_err_t telemetry_init(void)
 }
 
 
-esp_err_t state_submit(const char *json)
+esp_err_t state_submit(const char *data)
 {
     if (cmd == NULL || status_queue == NULL)
         return ESP_ERR_INVALID_STATE;
-    if (xQueueSend(status_queue, json, 0) != pdTRUE)
+    if (xQueueSend(status_queue, data, 0) != pdTRUE)
         return ESP_ERR_NO_MEM;
 
     return ESP_OK;

@@ -27,14 +27,7 @@ typedef struct
  * no es un número o si faltan coordenadas. */
 esp_err_t json_format_parse(const char *data, size_t len, json_input_t *out);
 
-typedef enum
-{
-    STATUS_DONE,
-    STATUS_BUSY,
-    STATUS_IDLE,
-    STATUS_ERROR
-} status_t;
-
-char *json_format_build(status_t status_code, int error_code);
+/* 'status' es el texto del estado ("done", "busy"...); lo traduce telemetry */
+char *json_format_build(const char *status, int error_code);
 
 void json_format_free (char *json);

@@ -22,6 +22,7 @@
 #include "servo_pwm.h"
 #include "arm.h"
 #include "uart.h"
+#include "protocol.h"
 #include "bluetooth_le.h"
 
 
@@ -143,7 +144,7 @@ void app_main(void)
 #elif CONFIG_APP_MODE_TEST_UART
     ESP_ERROR_CHECK(arm_init());
     uart_init();
-    uart_to_arm();   /* no vuelve */
+    ESP_ERROR_CHECK(protocol_init());   // arranca protocol_task y vuelve
 
 #elif CONFIG_APP_MODE_TEST_ALGORITHM
     ESP_ERROR_CHECK(arm_init());

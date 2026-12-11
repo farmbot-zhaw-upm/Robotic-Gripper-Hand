@@ -19,16 +19,23 @@ typedef struct
     uint8_t base_angle;
 } arm_pose_t;
 
-typedef struct  // Lo que va a almacenar la cola
-{   
-    uint8_t gripper_byte;
-    uint8_t rotation_byte;
-    uint8_t wrist_byte;
-    uint8_t elbow_byte;
-    uint8_t shoulder_byte;
-    uint8_t base_byte;
-    uint8_t flags_byte;
-}arm_cmd_t;
+/*
+ * Lo que va a almacenar la cola. Orden de los bytes en la trama (7 bytes):
+ *   [0] gripper (menos significativo), [1] rotation, [2] wrist,
+ *   [3] elbow, [4] shoulder, [5] base, [6] flags (más significativo)
+ */
+typedef enum { CMD_POSE, CMD_COORDS } arm_cmd_type_t;
+
+
+typedef struct
+{
+    arm_cmd_type_t type;
+    union
+    {
+        struct { uint8_t gripper, rotation, wrist, elbow, shoulder, base, flags; } pose;  // CMD_POSE
+        struct { int16_t x, y, z; } coords;                                              // CMD_COORDS (mm)
+    };
+} arm_cmd_t;
 
 
 // Definición de poses para la prueba del brazo

@@ -34,14 +34,19 @@
 #define CMD_UP_RIGHT_ROTATION    69
 #define CMD_UP_RIGHT_GRIPPER     100
 
-#define GATT_CMD_POSE(base, shoulder, elbow, wrist, rotation, gripper) { \
-    .gripper_byte  = (gripper),  \
-    .rotation_byte = (rotation), \
-    .wrist_byte    = (wrist),    \
-    .elbow_byte    = (elbow),    \
-    .shoulder_byte = (shoulder), \
-    .base_byte     = (base),     \
-    .flags_byte    = 0,          \
+// Parámetros con '_' al final: si se llamaran como los campos (.gripper...), el
+// preprocesador también sustituiría los nombres de los campos
+#define GATT_CMD_POSE(base_, shoulder_, elbow_, wrist_, rotation_, gripper_) { \
+    .type = CMD_POSE,               \
+    .pose = {                       \
+        .gripper  = (gripper_),     \
+        .rotation = (rotation_),    \
+        .wrist    = (wrist_),       \
+        .elbow    = (elbow_),       \
+        .shoulder = (shoulder_),    \
+        .base     = (base_),        \
+        .flags    = 0,              \
+    },                              \
 }
 
 /* ---------------------------------------------------------------------- */
@@ -144,29 +149,32 @@ static int gatt_cmd_write(uint16_t conn_handle, struct os_mbuf *om)
     if (entry != NULL) {
         ESP_LOGI(TAG, "comando '%s' -> [G=%u R=%u W=%u E=%u S=%u B=%u F=%u]",
                  entry->word,
-                 entry->cmd.gripper_byte, entry->cmd.rotation_byte,
-                 entry->cmd.wrist_byte,   entry->cmd.elbow_byte,
-                 entry->cmd.shoulder_byte, entry->cmd.base_byte,
-                 entry->cmd.flags_byte);
+                 entry->cmd.pose.gripper,  entry->cmd.pose.rotation,
+                 entry->cmd.pose.wrist,    entry->cmd.pose.elbow,
+                 entry->cmd.pose.shoulder, entry->cmd.pose.base,
+                 entry->cmd.pose.flags);
         return gatt_cmd_submit(&entry->cmd);
     }
 
     // PASO 4: formato binario de 7 bytes -> arm_cmd_t
     if (len == CMD_BYTES_LENGTH) {
         arm_cmd_t cmd = {
-            .gripper_byte  = buf[0],
-            .rotation_byte = buf[1],
-            .wrist_byte    = buf[2],
-            .elbow_byte    = buf[3],
-            .shoulder_byte = buf[4],
-            .base_byte     = buf[5],
-            .flags_byte    = buf[6],
+            .type = CMD_POSE,
+            .pose = {
+                .gripper  = buf[0],
+                .rotation = buf[1],
+                .wrist    = buf[2],
+                .elbow    = buf[3],
+                .shoulder = buf[4],
+                .base     = buf[5],
+                .flags    = buf[6],
+            },
         };
         ESP_LOGI(TAG, "comando binario -> [G=%u R=%u W=%u E=%u S=%u B=%u F=%u]",
-                 cmd.gripper_byte, cmd.rotation_byte,
-                 cmd.wrist_byte,   cmd.elbow_byte,
-                 cmd.shoulder_byte, cmd.base_byte,
-                 cmd.flags_byte);
+                 cmd.pose.gripper,  cmd.pose.rotation,
+                 cmd.pose.wrist,    cmd.pose.elbow,
+                 cmd.pose.shoulder, cmd.pose.base,
+                 cmd.pose.flags);
         return gatt_cmd_submit(&cmd);
     }
 

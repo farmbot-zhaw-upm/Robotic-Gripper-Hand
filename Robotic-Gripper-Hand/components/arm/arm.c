@@ -6,37 +6,96 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "esp_log.h"
+#include "telemetry.h"         /* telemetry_report_arm, status_t */
 
 #define ARM_DEMO_FADE_MS 2000
+#define ARM_COORDS_FADE_MS 5000   // el fade que usa servo_set_coordenates por dentro
 #define ARM_TASK_PRIORITY 5
+
+// Códigos de error que se reportan a telemetry
+#define NO_ERROR            0
+#define ARM_ERR_UNREACHABLE 1   // coordenadas fuera del alcance
+#define ARM_ERR_UNKNOWN_CMD 2   // type desconocido
 
 static const char *TAG = "arm";
 static QueueHandle_t command_queue;
 static arm_pose_t rest_pose = { .gripper_angle = 140, .rotation_angle = 69, .wrist_angle = 150, .elbow_angle = 180, .shoulder_angle = 170, .base_angle = 60 };
 
 
+static void report(status_t status, int error, const arm_pose_t *pose)
+{
+    if (pose == NULL)
+    {
+        telemetry_report_arm(status, error, NULL);
+        return;
+    }
+
+    telemetry_pose_t p =
+    {
+        .gripper  = pose->gripper_angle,
+        .rotation = pose->rotation_angle,
+        .wrist    = pose->wrist_angle,
+        .elbow    = pose->elbow_angle,
+        .shoulder = pose->shoulder_angle,
+        .base     = pose->base_angle,
+    };
+    telemetry_report_arm(status, error, &p);
+}
+
 static void arm_task (void *arg)
 {
     arm_cmd_t cmd;
 
+    report(STATUS_IDLE, NO_ERROR, NULL);   
     while(1)
     {
         xQueueReceive(command_queue, &cmd, portMAX_DELAY);
-        //Informar del estado de si está IDLE o BUSY
 
-        arm_pose_t pose = {
-            .gripper_angle  = cmd.gripper_byte,
-            .rotation_angle = cmd.rotation_byte,
-            .wrist_angle    = cmd.wrist_byte,
-            .elbow_angle    = cmd.elbow_byte,
-            .shoulder_angle = cmd.shoulder_byte,
-            .base_angle     = cmd.base_byte,
-        };
+        switch (cmd.type)
+        {
+            case CMD_POSE:
+            {
+                arm_pose_t pose =
+                {
+                    .gripper_angle  = cmd.pose.gripper,
+                    .rotation_angle = cmd.pose.rotation,
+                    .wrist_angle    = cmd.pose.wrist,
+                    .elbow_angle    = cmd.pose.elbow,
+                    .shoulder_angle = cmd.pose.shoulder,
+                    .base_angle     = cmd.pose.base,
+                };
 
-        arm_set_pose(&pose, ARM_DEMO_FADE_MS);
-        vTaskDelay(pdMS_TO_TICKS(ARM_DEMO_FADE_MS));
+                report(STATUS_BUSY, NO_ERROR, &pose);    // empieza a moverse hacia pose
+                arm_set_pose(&pose, ARM_DEMO_FADE_MS);
+                vTaskDelay(pdMS_TO_TICKS(ARM_DEMO_FADE_MS));
+                report(STATUS_DONE, NO_ERROR, &pose);    // ha llegado
+                break;
+            }
 
-        //Informar del estado DONE
+            case CMD_COORDS:
+                report(STATUS_BUSY, NO_ERROR, NULL);
+                // Provisional: el FABRIK sigue en servo_pwm (punto 13: moverlo a arm)
+                if (servo_set_coordenates(cmd.coords.x, cmd.coords.y, cmd.coords.z) != ESP_OK) // Función que irá en el arm
+                {
+                    ESP_LOGW(TAG, "unreachable point x=%d y=%d z=%d", cmd.coords.x, cmd.coords.y, cmd.coords.z);
+                    report(STATUS_ERROR, ARM_ERR_UNREACHABLE, NULL);
+                }
+                else
+                {
+                    vTaskDelay(pdMS_TO_TICKS(ARM_COORDS_FADE_MS));
+                    report(STATUS_DONE, NO_ERROR, NULL);
+                }
+                break;
+
+            default:
+                ESP_LOGW(TAG, "unknown command type %d", (int)cmd.type);
+                report(STATUS_ERROR, ARM_ERR_UNKNOWN_CMD, NULL);
+                break;
+        }
+
+        // Si no queda nada en la cola, el brazo pasa a estar parado
+        if (uxQueueMessagesWaiting(command_queue) == 0)
+            report(STATUS_IDLE, NO_ERROR, NULL);
 
         ESP_LOGI(TAG, "Minimum free stack %u", uxTaskGetStackHighWaterMark(NULL));
     }

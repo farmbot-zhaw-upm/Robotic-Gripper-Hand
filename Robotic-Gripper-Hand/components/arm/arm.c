@@ -280,7 +280,7 @@ static esp_err_t gripper_movement (float degrees){
     }else{ ///Cerrar
         status = read_adc_status(); // esto seria una funcion que leyese el estado del sensor y actualizase Goodnotes pag 15
         for(i = start;(status == 0 && i <= 160) ; i++){
-            servo_controled_movement(GRIPPER_JOINT, i, 10);
+            servo_set_angle(GRIPPER_JOINT, i, 0);      // un grado de golpe: sin fade (con menos de 20 ms el LEDC avisa "fade too fast")
             vTaskDelay(GRIPPER_STEP_TICKS);     // dar tiempo al servo a moverse antes de leer el sensor
             status = read_adc_status();
         }

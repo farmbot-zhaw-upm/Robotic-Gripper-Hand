@@ -12,7 +12,7 @@
 #include "adc_sensor.h"        /* read_adc_status: sensor de la pinza */
 
 #define ARM_DEMO_FADE_MS 2000
-#define ARM_COORDS_FADE_MS 5000   // el fade que usa arm_set_coordinates por dentro
+#define ARM_COORDS_FADE_MS 5000   // lo que tarda cada articulación en arm_set_coordinates
 #define ARM_TASK_PRIORITY 5
 #define GRIPPER_OPEN_MS    2000   // lo que tarda la pinza en abrirse
 #define GRIPPER_STEP_TICKS 1      // espera entre grado y grado al cerrar (1 tick = 10 ms con CONFIG_FREERTOS_HZ=100)
@@ -157,10 +157,10 @@ esp_err_t arm_set_coordinates(float x, float y, float z)
     float deg_wrist    = clamp_deg(rad_wrist    * k);
 
     //7. Pasar la posicion
-    servo_controled_movement(BASE_JOINT, deg_base, 5000);
-    servo_controled_movement(SHOULDER_JOINT, deg_shoulder, 5000);
-    servo_controled_movement(ELBOW_JOINT, deg_elbow, 5000);
-    servo_controled_movement(WRIST_JOINT, deg_wrist, 5000);
+    servo_controled_movement(BASE_JOINT, deg_base, ARM_COORDS_FADE_MS);
+    servo_controled_movement(SHOULDER_JOINT, deg_shoulder, ARM_COORDS_FADE_MS);
+    servo_controled_movement(ELBOW_JOINT, deg_elbow, ARM_COORDS_FADE_MS);
+    servo_controled_movement(WRIST_JOINT, deg_wrist, ARM_COORDS_FADE_MS);
 
     return ESP_OK;
 
@@ -225,8 +225,7 @@ static void arm_task (void *arg)
                 }
                 else
                 {
-                    vTaskDelay(pdMS_TO_TICKS(ARM_COORDS_FADE_MS));
-                    report(STATUS_DONE, NO_ERROR, NULL);
+                    report(STATUS_DONE, NO_ERROR, NULL);   // arm_set_coordinates ya bloquea hasta llegar
                 }
                 break;
 

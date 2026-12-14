@@ -134,34 +134,25 @@ static void test_sensor (){
 /* ---------------------------------------------------------------------- */
 /* Prueba de integración: todo lo que hemos ido tocando a la vez           */
 /*   UART / BLE -> protocol -> cola del brazo -> arm_task -> telemetry      */
-/*   sensor de la pinza -> telemetry -> UART + app (BLE)                    */
+/*   El sensor de la pinza lo lee arm (gripper_movement), no main           */
 /* ---------------------------------------------------------------------- */
 #if CONFIG_APP_MODE_TEST_INTEGRATION
-#define INTEGRATION_SENSOR_PERIOD_MS 500
+#define INTEGRATION_LOG_PERIOD_MS 500
 
 static void test_integration(void)
 {
     uart_init();                                    // entrada (protocol) y salida (telemetry)
     ESP_ERROR_CHECK(telemetry_init());              // antes que arm y sensor: los dos informan nada más arrancar
-    ESP_ERROR_CHECK(adc_sensor_init(ADC1_CH_LDR));
+    ESP_ERROR_CHECK(adc_sensor_init(ADC1_CH_LDR));  // lo usa arm al cerrar la pinza
     ESP_ERROR_CHECK(arm_init());                    // cola + arm_task antes de que lleguen comandos
     ESP_ERROR_CHECK(protocol_init());               // registra cmd_to_arm en el BLE: antes de ble_init
     ESP_ERROR_CHECK(ble_init());
 
-    bool last_picked = !read_adc_status();          // distinto a propósito: fuerza el primer aviso
-    bool last_connected = !ble_is_connected();
+    bool last_connected = !ble_is_connected();     // distinto a propósito: fuerza el primer log
 
+    // Las tareas hacen el trabajo; aquí solo se informa de la conexión BLE
     while (1)
     {
-        // Solo se avisa de los cambios, para no llenar la cola de telemetry
-        bool picked = read_adc_status();
-        if (picked != last_picked)
-        {
-            telemetry_report_picked(picked);
-            last_picked = picked;
-            ESP_LOGI(TAG, "Gripper sensor: %s", picked ? "picked" : "empty");
-        }
-
         bool connected = ble_is_connected();
         if (connected != last_connected)
         {
@@ -169,7 +160,7 @@ static void test_integration(void)
             ESP_LOGI(TAG, "BLE %s", connected ? "connected" : "advertising...");
         }
 
-        vTaskDelay(pdMS_TO_TICKS(INTEGRATION_SENSOR_PERIOD_MS));
+        vTaskDelay(pdMS_TO_TICKS(INTEGRATION_LOG_PERIOD_MS));
     }
 }
 #endif

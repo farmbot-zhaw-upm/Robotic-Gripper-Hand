@@ -45,4 +45,10 @@ esp_err_t servo_set_angle(servo_joint_t joint, float degrees, uint32_t fade_ms);
 
 esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t fade_ms);
 
+/** Ajusta 'degrees' a los límites físicos de cada articulación. */
+float limit_range(servo_joint_t joint, float degrees);
+
+/** Último ángulo mandado a la articulación (los servos no dan realimentación). */
+float servo_get_angle(servo_joint_t joint);
+
 

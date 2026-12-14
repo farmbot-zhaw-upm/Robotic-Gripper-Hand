@@ -5,7 +5,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "servo_pwm.h"
-#include  "adc_sensor.h"
 
 
 static const char *TAG = "SERVO";
@@ -210,21 +209,12 @@ esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t 
 }
 
 
-esp_err_t gripper_movement (float degrees){
-    int i, status, deg; 
-    float start = s_current_deg[GRIPPER_JOINT];
-    deg = limit_range(GRIPPER_JOINT, degrees);
-    if(deg == 80){///// open
-        servo_controled_movement(GRIPPER_JOINT, 80, 5000);  
-    }else{ ///Cerrar
-        status = read_adc_status(); // esto seria una funcion que leyese el estado del sensor y actualizase Goodnotes pag 15
-        for(i = start;(status == 0 && i <= 160) ; i++){
-            servo_controled_movement(GRIPPER_JOINT, i, 10);
-            status = read_adc_status();
-        }
-        
-    }
-    return ESP_OK;
+float servo_get_angle(servo_joint_t joint)
+{
+    if ((joint < 0) || (joint >= TOTAL_JOINTS))
+        return 0;
+
+    return s_current_deg[joint];
 }
 
 

@@ -9,6 +9,7 @@
 #include "freertos/queue.h"
 #include "esp_log.h"
 #include "telemetry.h"         /* telemetry_report_arm, status_t */
+#include "adc_sensor.h"        /* read_adc_status: sensor de la pinza */
 
 #define ARM_DEMO_FADE_MS 2000
 #define ARM_COORDS_FADE_MS 5000   // el fade que usa arm_set_coordinates por dentro
@@ -279,6 +280,24 @@ esp_err_t arm_set_pose(arm_pose_t *pose, uint32_t fade_ms)
     servo_controled_movement(BASE_JOINT, pose->base_angle, fade_ms);
     servo_controled_movement(GRIPPER_JOINT, pose->gripper_angle, fade_ms);
 
+    return ESP_OK;
+}
+
+/* Abre la pinza, o la cierra poco a poco hasta que el sensor detecta el objeto */
+static esp_err_t gripper_movement (float degrees){
+    int i, status, deg; 
+    float start = servo_get_angle(GRIPPER_JOINT);
+    deg = limit_range(GRIPPER_JOINT, degrees);
+    if(deg == 80){///// open
+        servo_controled_movement(GRIPPER_JOINT, 80, 5000);  
+    }else{ ///Cerrar
+        status = read_adc_status(); // esto seria una funcion que leyese el estado del sensor y actualizase Goodnotes pag 15
+        for(i = start;(status == 0 && i <= 160) ; i++){
+            servo_controled_movement(GRIPPER_JOINT, i, 10);
+            status = read_adc_status();
+        }
+        
+    }
     return ESP_OK;
 }
 

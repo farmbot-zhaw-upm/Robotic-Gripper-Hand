@@ -5,6 +5,7 @@
 #include "freertos/queue.h"
 #include "json_format.h"
 #include "uart.h"
+#include "bluetooth_le.h"
 #include "esp_log.h"
 
 #define TELEMETRY_QUEUE_LENGTH   10     // cambios pendientes de enviar
@@ -48,6 +49,7 @@ typedef struct
 static QueueHandle_t telemetry_queue;
 
 static app_info_t app_info;
+static bool s_pose_valid = false;
 
 
 
@@ -69,8 +71,25 @@ static void send_uart_status(status_t status, int error)
 
 static void send_ble_app_info(const app_info_t *info)
 {
-    // TODO (Sergio): ble_send_status(info, sizeof(*info)) cuando exista en bluetooth_LE
-    (void)info;
+    ble_status_t ble_st =
+    {
+        .pose_valid = s_pose_valid,
+        .pose =
+        {
+            .gripper  = info->arm.gripper,
+            .rotation = info->arm.rotation,
+            .wrist    = info->arm.wrist,
+            .elbow    = info->arm.elbow,
+            .shoulder = info->arm.shoulder,
+            .base     = info->arm.base,
+        },
+        .battery = info->battery,
+        .picked  = info->picked,
+    };
+
+    esp_err_t err = ble_update_status(&ble_st);
+    if (err != ESP_OK)
+        ESP_LOGW(TAG, "could not update BLE status; err=%s", esp_err_to_name(err));
 }
 
 static void send_mqtt_app_info(const app_info_t *info)
@@ -96,6 +115,7 @@ static void telemetry_task(void *arg)
                 if (msg.arm.has_pose)               // sin pose no cambia nada para la app
                 {
                     app_info.arm = msg.arm.pose;
+                    s_pose_valid = true;
                     send_ble_app_info(&app_info);
                     send_mqtt_app_info(&app_info);
                 }

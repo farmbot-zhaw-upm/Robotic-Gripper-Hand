@@ -98,6 +98,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
     case BLE_GAP_EVENT_DISCONNECT:
         ESP_LOGI(TAG, "disconnected; reason=%d", event->disconnect.reason);
         g_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+        gatt_on_disconnect();
         // Aquí pararías el brazo por seguridad, si se pierde la conexión
         start_advertising();                       // volver a ser visible
         break;
@@ -118,6 +119,9 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                  event->subscribe.attr_handle,
                  event->subscribe.cur_notify,
                  event->subscribe.cur_indicate);
+        gatt_on_subscribe(event->subscribe.conn_handle,
+                          event->subscribe.attr_handle,
+                          event->subscribe.cur_notify != 0);
         break;
 
     default:

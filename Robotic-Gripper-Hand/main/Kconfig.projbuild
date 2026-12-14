@@ -29,6 +29,9 @@ menu "Robotic arm project"
             
         config ADC_SENSOR
             bool "Test: ADC testing"
+
+        config APP_MODE_TEST_INTEGRATION
+            bool "Test: integration (UART + BLE + arm + gripper sensor + telemetry)"
     endchoice
 
 endmenu

@@ -31,13 +31,13 @@
 #define CMD_RESET_ROTATION       69
 #define CMD_RESET_GRIPPER        160 // gripper cerrado
 
-// UP_RIGHT
-#define CMD_UP_RIGHT_BASE        60
-#define CMD_UP_RIGHT_SHOULDER    20
-#define CMD_UP_RIGHT_ELBOW       50
-#define CMD_UP_RIGHT_WRIST       50
-#define CMD_UP_RIGHT_ROTATION    69
-#define CMD_UP_RIGHT_GRIPPER     100
+// PRESS_DOWN
+#define CMD_PRESS_DOWN_BASE        60
+#define CMD_PRESS_DOWN_SHOULDER    20
+#define CMD_PRESS_DOWN_ELBOW       50
+#define CMD_PRESS_DOWN_WRIST       50
+#define CMD_PRESS_DOWN_ROTATION    69
+#define CMD_PRESS_DOWN_GRIPPER     100
 
 // Parámetros con '_' al final: si se llamaran como los campos (.gripper...), el
 // preprocesador también sustituiría los nombres de los campos
@@ -82,7 +82,7 @@ static uint16_t gatt_status_val_handle;
 /* ---------------------------------------------------------------------- */
 /* Servicio de paso de comandos                                            */
 /* La característica Comando acepta dos formatos:                          */
-/*  - Palabras ASCII predefinidas (RESET, UP_RIGHT; tolera \r\n al final)  */
+/*  - Palabras ASCII predefinidas (RESET, PRESS_DOWN; tolera \r\n al final)  */
 /*  - CMD_BYTES_LENGTH (7) bytes binarios, en el mismo orden que por UART: */
 /*      [0] gripper  [1] rotation  [2] wrist  [3] elbow                    */
 /*      [4] shoulder [5] base      [6] flags                               */
@@ -97,7 +97,7 @@ typedef struct {
 
 static const gatt_word_cmd_t gatt_word_cmds[] = {
     { "RESET",    GATT_CMD_POSE(CMD_RESET_BASE,    CMD_RESET_SHOULDER,    CMD_RESET_ELBOW,    CMD_RESET_WRIST,    CMD_RESET_ROTATION,    CMD_RESET_GRIPPER) },
-    { "UP_RIGHT", GATT_CMD_POSE(CMD_UP_RIGHT_BASE, CMD_UP_RIGHT_SHOULDER, CMD_UP_RIGHT_ELBOW, CMD_UP_RIGHT_WRIST, CMD_UP_RIGHT_ROTATION, CMD_UP_RIGHT_GRIPPER) },
+    { "PRESS_DOWN", GATT_CMD_POSE(CMD_PRESS_DOWN_BASE, CMD_PRESS_DOWN_SHOULDER, CMD_PRESS_DOWN_ELBOW, CMD_PRESS_DOWN_WRIST, CMD_PRESS_DOWN_ROTATION, CMD_PRESS_DOWN_GRIPPER) },
 };
 
 // Quien trata las tramas de 7 bytes (cmd_to_arm): lo registra protocol
@@ -296,7 +296,7 @@ static int gatt_cmd_write(uint16_t conn_handle, struct os_mbuf *om)
         return (s_rx_cb(buf, len) == ESP_OK) ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
     }
 
-    ESP_LOGW(TAG, "unknown command or wrong length; len=%d (expected %d bytes or RESET/UP_RIGHT)",
+    ESP_LOGW(TAG, "unknown command or wrong length; len=%d (expected %d bytes or RESET/PRESS_DOWN)",
              len, CMD_BYTES_LENGTH);
     return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
 }
@@ -353,7 +353,7 @@ static const struct ble_gatt_svc_def gatt_svcs[] = {
         .uuid = &gatt_svc_uuid.u,
         .characteristics = (struct ble_gatt_chr_def[]) {
             {
-                // Comando: palabra predefinida ("RESET", "UP_RIGHT") o 7 bytes -> arm_submit()
+                // Comando: palabra predefinida ("RESET", "PRESS_DOWN") o 7 bytes -> arm_submit()
                 .uuid = &gatt_chr_cmd_uuid.u,
                 .access_cb = gatt_access_cb,
                 .flags = BLE_GATT_CHR_F_WRITE,

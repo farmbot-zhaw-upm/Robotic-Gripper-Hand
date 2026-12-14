@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <stdbool.h>
+#include <math.h>            /* fabsf */
 #include "esp_log.h"
 #include "driver/ledc.h"
 #include "freertos/FreeRTOS.h"
@@ -8,6 +9,8 @@
 
 
 static const char *TAG = "SERVO";
+
+#define SERVO_SAME_ANGLE_DEG  0.5f   /* por debajo de esto se considera que la articulación no cambia */
 
 /* Anchura del pulso para los extremos del recorrido (valores de TU motor) */
 #define PULSE_AT_MIN_DEG_US  500U    /* tiempo a 1 para el angulo minimo */
@@ -191,6 +194,11 @@ esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t 
 
     float adjusted_degrees = limit_range(joint, degrees);
     float start = s_current_deg[joint];      // desde donde está ahora
+
+    // Si ya está ahí, no se mueve ni se espera (con float no se compara con ==)
+    if (fabsf(adjusted_degrees - start) < SERVO_SAME_ANGLE_DEG)
+        return ESP_OK;
+
     float deg = (adjusted_degrees - start) / 3;       // un tercio del recorrido
     uint32_t start_ms = (uint32_t)(fade_ms * 0.4);
     uint32_t mid_ms = (uint32_t)(fade_ms * 0.2);

@@ -211,8 +211,7 @@ static void arm_task (void *arg)
                 };
 
                 report(STATUS_BUSY, NO_ERROR, &pose);    // empieza a moverse hacia pose
-                arm_set_pose(&pose, ARM_DEMO_FADE_MS);
-                vTaskDelay(pdMS_TO_TICKS(ARM_DEMO_FADE_MS));
+                arm_set_pose(&pose, ARM_DEMO_FADE_MS);  // bloquea hasta que el brazo llega: no hace falta esperar más
                 report(STATUS_DONE, NO_ERROR, &pose);    // ha llegado
                 break;
             }

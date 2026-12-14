@@ -16,6 +16,8 @@ typedef struct { uint8_t gripper, rotation, wrist, elbow, shoulder, base; } tele
 
 typedef struct
 {
+    status_t status;         /* estado actual del brazo (IDLE, BUSY, DONE, ERROR) */
+    bool pose_valid;         /* false hasta que arm reporte una pose conocida */
     telemetry_pose_t arm;
     bool picked;
     uint8_t  battery;

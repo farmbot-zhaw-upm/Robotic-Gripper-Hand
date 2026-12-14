@@ -1,9 +1,12 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/portmacro.h"
 #include "host/ble_hs.h"
 
 #include "nimble_gatt.h"
@@ -13,6 +16,7 @@
 #define TAG "BLE_GATT"
 
 #define GATT_CMD_MAX_LEN        24   // lo más largo que se copia del mbuf (palabras y 7 bytes)
+#define GATT_STATUS_JSON_MAX_LEN 160 // tamaño holgado para el JSON completo de STATUS
 
 /* ---------------------------------------------------------------------- */
 /* Posiciones predefinidas (grados 0..180) para los comandos de texto      */
@@ -99,9 +103,154 @@ static const gatt_word_cmd_t gatt_word_cmds[] = {
 // Quien trata las tramas de 7 bytes (cmd_to_arm): lo registra protocol
 static ble_rx_cb_t s_rx_cb = NULL;
 
+// Último estado recibido desde telemetry (protegido por spinlock para acceso entre tareas)
+static portMUX_TYPE s_status_lock = portMUX_INITIALIZER_UNLOCKED;
+static ble_status_t s_status = {
+    .state = BLE_ARM_IDLE,
+    .moving = false,
+    .pose_valid = false,
+};
+static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+static bool s_status_notify_enabled = false;
+
+static const char *ble_state_to_str(ble_arm_state_t state)
+{
+    switch (state) {
+    case BLE_ARM_BUSY:  return "busy";
+    case BLE_ARM_DONE:  return "done";
+    case BLE_ARM_ERROR: return "error";
+    case BLE_ARM_IDLE:
+    default:            return "idle";
+    }
+}
+
+static int gatt_format_status_json(const ble_status_t *st, char *buf, size_t buf_size)
+{
+    const char *arm = ble_state_to_str(st->state);
+    unsigned picked = st->picked ? 1U : 0U;
+
+    if (st->pose_valid) {
+        return snprintf(buf, buf_size,
+                        "{\"arm\":\"%s\",\"battery\":%u,\"picked\":%u,"
+                        "\"gripper\":%u,\"rotation\":%u,\"wrist\":%u,"
+                        "\"elbow\":%u,\"shoulder\":%u,\"base\":%u}",
+                        arm, (unsigned)st->battery, picked,
+                        (unsigned)st->pose.gripper, (unsigned)st->pose.rotation,
+                        (unsigned)st->pose.wrist, (unsigned)st->pose.elbow,
+                        (unsigned)st->pose.shoulder, (unsigned)st->pose.base);
+    }
+
+    return snprintf(buf, buf_size,
+                    "{\"arm\":\"%s\",\"battery\":%u,\"picked\":%u}",
+                    arm, (unsigned)st->battery, picked);
+}
+
+// Envía una notificación por la característica STATUS. Llamar SIEMPRE fuera de sección crítica.
+static void gatt_send_status_notify(uint16_t conn_handle, const ble_status_t *st)
+{
+    char json[GATT_STATUS_JSON_MAX_LEN];
+    int len = gatt_format_status_json(st, json, sizeof(json));
+    if (len <= 0 || (size_t)len >= sizeof(json)) {
+        ESP_LOGW(TAG, "failed to format status JSON (len=%d)", len);
+        return;
+    }
+
+    uint16_t mtu = ble_att_mtu(conn_handle);
+    uint16_t max_payload = (mtu > 3) ? (uint16_t)(mtu - 3) : 20U;
+    if ((uint16_t)len > max_payload) {
+        ESP_LOGW(TAG, "MTU too small (%u) for full status (%d bytes); sending arm state only",
+                 (unsigned)mtu, len);
+        len = snprintf(json, sizeof(json), "{\"arm\":\"%s\"}", ble_state_to_str(st->state));
+        if (len <= 0 || (uint16_t)len > max_payload) {
+            return;
+        }
+    }
+
+    struct os_mbuf *om = ble_hs_mbuf_from_flat(json, (uint16_t)len);
+    if (om == NULL) {
+        ESP_LOGW(TAG, "no mbuf memory for status notification");
+        return;
+    }
+
+    // NimBLE libera 'om' siempre, tenga éxito o falle la llamada
+    int rc = ble_gatts_notify_custom(conn_handle, gatt_status_val_handle, om);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "failed to notify STATUS; rc=%d", rc);
+    } else {
+        ESP_LOGD(TAG, "notified STATUS: %s", json);
+    }
+}
+
 void ble_set_rx_callback(ble_rx_cb_t cb)
 {
     s_rx_cb = cb;
+}
+
+void gatt_on_subscribe(uint16_t conn_handle, uint16_t attr_handle, bool notify_enabled)
+{
+    if (attr_handle != gatt_status_val_handle) {
+        return;
+    }
+
+    ble_status_t snapshot;
+    portENTER_CRITICAL(&s_status_lock);
+    s_conn_handle = notify_enabled ? conn_handle : BLE_HS_CONN_HANDLE_NONE;
+    s_status_notify_enabled = notify_enabled;
+    snapshot = s_status;
+    portEXIT_CRITICAL(&s_status_lock);
+
+    if (notify_enabled) {
+        gatt_send_status_notify(conn_handle, &snapshot);
+    }
+}
+
+void gatt_on_disconnect(void)
+{
+    portENTER_CRITICAL(&s_status_lock);
+    s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+    s_status_notify_enabled = false;
+    portEXIT_CRITICAL(&s_status_lock);
+}
+
+esp_err_t ble_update_status(const ble_status_t *status)
+{
+    if (status == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    ble_status_t copy = *status;
+    copy.moving = (copy.state == BLE_ARM_BUSY);
+
+    uint16_t conn_handle;
+    bool should_notify;
+
+    portENTER_CRITICAL(&s_status_lock);
+    s_status = copy;
+    conn_handle = s_conn_handle;
+    should_notify = s_status_notify_enabled && (conn_handle != BLE_HS_CONN_HANDLE_NONE);
+    portEXIT_CRITICAL(&s_status_lock);
+
+    ESP_LOGD(TAG, "status updated: state=%s moving=%d pose_valid=%d batt=%u picked=%d",
+             ble_state_to_str(copy.state), (int)copy.moving,
+             (int)copy.pose_valid, copy.battery, (int)copy.picked);
+
+    if (should_notify) {
+        gatt_send_status_notify(conn_handle, &copy);
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t ble_get_status(ble_status_t *out)
+{
+    if (out == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    portENTER_CRITICAL(&s_status_lock);
+    *out = s_status;
+    portEXIT_CRITICAL(&s_status_lock);
+    return ESP_OK;
 }
 
 // Encola el comando (no bloquea). Si falla, el cliente ve un error de escritura
@@ -191,9 +340,15 @@ static int gatt_access_cb(uint16_t conn_handle, uint16_t attr_handle,
 
     case BLE_GATT_ACCESS_OP_READ_CHR:
         if (ble_uuid_cmp(uuid, &gatt_chr_status_uuid.u) == 0) {
-            // Valor provisional hasta integrar el estado real del brazo
-            const char *status = "IDLE";
-            rc = os_mbuf_append(ctxt->om, status, strlen(status));
+            ble_status_t st;
+            ble_get_status(&st);
+
+            char json[GATT_STATUS_JSON_MAX_LEN];
+            int len = gatt_format_status_json(&st, json, sizeof(json));
+            if (len <= 0 || (size_t)len >= sizeof(json)) {
+                return BLE_ATT_ERR_UNLIKELY;
+            }
+            rc = os_mbuf_append(ctxt->om, json, (uint16_t)len);
             return (rc == 0) ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
         }
         break;

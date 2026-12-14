@@ -14,6 +14,8 @@
 #define ARM_DEMO_FADE_MS 2000
 #define ARM_COORDS_FADE_MS 5000   // el fade que usa arm_set_coordinates por dentro
 #define ARM_TASK_PRIORITY 5
+#define GRIPPER_OPEN_MS    2000   // lo que tarda la pinza en abrirse
+#define GRIPPER_STEP_TICKS 1      // espera entre grado y grado al cerrar (1 tick = 10 ms con CONFIG_FREERTOS_HZ=100)
 
 // Códigos de error que se reportan a telemetry
 #define NO_ERROR            0
@@ -268,6 +270,25 @@ esp_err_t arm_init(void)
 }
 
 
+/* Abre la pinza, o la cierra poco a poco hasta que el sensor detecta el objeto */
+static esp_err_t gripper_movement (float degrees){
+    int i, status, deg; 
+    float start = servo_get_angle(GRIPPER_JOINT);
+    deg = limit_range(GRIPPER_JOINT, degrees);
+    if(deg == 80){///// open
+        servo_controled_movement(GRIPPER_JOINT, 80, GRIPPER_OPEN_MS);
+    }else{ ///Cerrar
+        status = read_adc_status(); // esto seria una funcion que leyese el estado del sensor y actualizase Goodnotes pag 15
+        for(i = start;(status == 0 && i <= 160) ; i++){
+            servo_controled_movement(GRIPPER_JOINT, i, 10);
+            vTaskDelay(GRIPPER_STEP_TICKS);     // dar tiempo al servo a moverse antes de leer el sensor
+            status = read_adc_status();
+        }
+        
+    }
+    return ESP_OK;
+}
+
 esp_err_t arm_set_pose(arm_pose_t *pose, uint32_t fade_ms)
 {
     if (pose == NULL)
@@ -278,26 +299,8 @@ esp_err_t arm_set_pose(arm_pose_t *pose, uint32_t fade_ms)
     servo_controled_movement(ELBOW_JOINT, pose->elbow_angle, fade_ms);
     servo_controled_movement(SHOULDER_JOINT, pose->shoulder_angle, fade_ms);
     servo_controled_movement(BASE_JOINT, pose->base_angle, fade_ms);
-    servo_controled_movement(GRIPPER_JOINT, pose->gripper_angle, fade_ms);
+    gripper_movement(pose->gripper_angle);      // la pinza no va directa: se para al detectar el objeto
 
-    return ESP_OK;
-}
-
-/* Abre la pinza, o la cierra poco a poco hasta que el sensor detecta el objeto */
-static esp_err_t gripper_movement (float degrees){
-    int i, status, deg; 
-    float start = servo_get_angle(GRIPPER_JOINT);
-    deg = limit_range(GRIPPER_JOINT, degrees);
-    if(deg == 80){///// open
-        servo_controled_movement(GRIPPER_JOINT, 80, 5000);  
-    }else{ ///Cerrar
-        status = read_adc_status(); // esto seria una funcion que leyese el estado del sensor y actualizase Goodnotes pag 15
-        for(i = start;(status == 0 && i <= 160) ; i++){
-            servo_controled_movement(GRIPPER_JOINT, i, 10);
-            status = read_adc_status();
-        }
-        
-    }
     return ESP_OK;
 }
 

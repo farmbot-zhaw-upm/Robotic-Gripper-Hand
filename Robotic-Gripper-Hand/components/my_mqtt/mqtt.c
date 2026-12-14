@@ -35,6 +35,9 @@ static const char *TAG = "mqtt_example";
 static bool setPowerSave(const char *payload, bool *state);
 static bool extract_rpc_id(const char *topic, int topic_len, char *id, size_t id_size);
 
+// Lo escribe el handler de eventos (tarea de MQTT) y lo lee quien publica.
+static volatile bool s_mqtt_connected = false;
+
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // RETO_4
@@ -55,11 +58,13 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
     int msg_id;
     switch ((esp_mqtt_event_id_t)event_id) {
     case MQTT_EVENT_CONNECTED:
+        s_mqtt_connected = true;
         msg_id = esp_mqtt_client_subscribe(client, THINGSBOARD_RPC_TOPIC, 1);
         ESP_LOGI(TAG, "sent subscribe successful, msg_id=%d", msg_id);
 
         break;
     case MQTT_EVENT_DISCONNECTED:
+        s_mqtt_connected = false;
         ESP_LOGI(TAG, "MQTT_EVENT_DISCONNECTED");
         break;
 
@@ -111,7 +116,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 
         snprintf(response_topic, sizeof(response_topic),RPC_RESPONSE_TOPIC "%s", request_id);
 
-        int msg_id = esp_mqtt_client_publish(
+        msg_id = esp_mqtt_client_publish(
             client,
             response_topic,
             response,
@@ -172,6 +177,46 @@ void mqtt_publish_json (const char *key, int value){
     }
     
 
+}
+
+esp_err_t mqtt_publish_app_info(const mqtt_app_info_t *info)
+{
+    if (info == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (client == NULL || !s_mqtt_connected) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    cJSON *root = cJSON_CreateObject();
+    if (root == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+
+    // Claves planas: una serie temporal por campo en ThingsBoard.
+    bool ok =
+        cJSON_AddNumberToObject(root, "gripper",  info->arm.gripper)  != NULL &&
+        cJSON_AddNumberToObject(root, "rotation", info->arm.rotation) != NULL &&
+        cJSON_AddNumberToObject(root, "wrist",    info->arm.wrist)    != NULL &&
+        cJSON_AddNumberToObject(root, "elbow",    info->arm.elbow)    != NULL &&
+        cJSON_AddNumberToObject(root, "shoulder", info->arm.shoulder) != NULL &&
+        cJSON_AddNumberToObject(root, "base",     info->arm.base)     != NULL &&
+        cJSON_AddBoolToObject  (root, "picked",   info->picked)       != NULL &&
+        cJSON_AddNumberToObject(root, "battery",  info->battery)      != NULL;
+
+    char *post_data = ok ? cJSON_PrintUnformatted(root) : NULL;
+    cJSON_Delete(root);
+    if (post_data == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+
+    // QoS 0: es estado periódico. Con QoS 1 y el broker caído, el outbox
+    // acumularía mensajes viejos hasta quedarse sin memoria.
+    int msg_id = esp_mqtt_client_publish(client, THINGSBOARD_TOPIC, post_data, 0, 0, 0);
+    ESP_LOGD(TAG, "Telemetry %s -> msg_id=%d", post_data, msg_id);
+    free(post_data);
+
+    return (msg_id < 0) ? ESP_FAIL : ESP_OK;
 }
 
 

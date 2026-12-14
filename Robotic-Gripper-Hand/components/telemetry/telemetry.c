@@ -6,11 +6,13 @@
 #include "json_format.h"
 #include "uart.h"
 #include "bluetooth_le.h"
+#include "mqtt.h"
 #include "esp_log.h"
 
 #define TELEMETRY_QUEUE_LENGTH   10     // cambios pendientes de enviar
 #define TELEMETRY_TASK_PRIORITY  4      // por debajo de arm_task (5): enviar no es urgente
 #define TELEMETRY_TASK_STACK     4096   // hasta medirlo con uxTaskGetStackHighWaterMark
+#define TELEMETRY_MQTT_PERIOD_MS 5000   // sin cambios, se repite el estado al panel cada este tiempo
 
 static const char *TAG = "telemetry";
 
@@ -94,7 +96,26 @@ static void send_ble_app_info(const app_info_t *info)
 
 static void send_mqtt_app_info(const app_info_t *info)
 {
-    
+    mqtt_app_info_t mqtt_info =
+    {
+        .arm =
+        {
+            .gripper  = info->arm.gripper,
+            .rotation = info->arm.rotation,
+            .wrist    = info->arm.wrist,
+            .elbow    = info->arm.elbow,
+            .shoulder = info->arm.shoulder,
+            .base     = info->arm.base,
+        },
+        .picked  = info->picked,
+        .battery = info->battery,
+    };
+
+    esp_err_t err = mqtt_publish_app_info(&mqtt_info);
+
+    // INVALID_STATE = MQTT sin arrancar (modos sin Wi-Fi) o aún sin conectar: no es un fallo
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE)
+        ESP_LOGW(TAG, "could not publish to MQTT; err=%s", esp_err_to_name(err));
 }
 
 
@@ -106,7 +127,13 @@ static void telemetry_task(void *arg)
 
     while (1)
     {
-        xQueueReceive(telemetry_queue, &msg, portMAX_DELAY);
+        // Con timeout y no portMAX_DELAY: si en un periodo no cambia nada, se repite el
+        // estado al panel para que tenga datos aunque el brazo esté quieto
+        if (xQueueReceive(telemetry_queue, &msg, pdMS_TO_TICKS(TELEMETRY_MQTT_PERIOD_MS)) != pdTRUE)
+        {
+            send_mqtt_app_info(&app_info);
+            continue;
+        }
 
         switch (msg.kind)
         {

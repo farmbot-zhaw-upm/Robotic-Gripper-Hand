@@ -136,11 +136,21 @@ static void test_sensor (){
 /*   UART / BLE -> protocol -> cola del brazo -> arm_task -> telemetry      */
 /*   El sensor de la pinza lo lee arm (gripper_movement), no main           */
 /* ---------------------------------------------------------------------- */
-#if CONFIG_APP_MODE_TEST_INTEGRATION
+/* Con APP_MODE_TEST_INTEGRATION_MQTT, además: Wi-Fi + MQTT -> panel ThingsBoard */
+#if CONFIG_APP_MODE_TEST_INTEGRATION || CONFIG_APP_MODE_TEST_INTEGRATION_MQTT
 #define INTEGRATION_LOG_PERIOD_MS 500
 
 static void test_integration(void)
 {
+#if CONFIG_APP_MODE_TEST_INTEGRATION_MQTT
+    // MQTT necesita Wi-Fi. Si no conecta, el resto sigue funcionando sin panel
+    wifi_manager_init();
+    if (wifi_manager_connect_saved())
+        mqtt_app_start();                           // telemetry publica en cuanto MQTT conecte
+    else
+        ESP_LOGW(TAG, "No saved WiFi network: running without MQTT");
+#endif
+
     uart_init();                                    // entrada (protocol) y salida (telemetry)
     ESP_ERROR_CHECK(telemetry_init());              // antes que arm y sensor: los dos informan nada más arrancar
     ESP_ERROR_CHECK(adc_sensor_init(ADC1_CH_LDR));  // lo usa arm al cerrar la pinza
@@ -202,7 +212,7 @@ void app_main(void)
 #elif CONFIG_ADC_SENSOR
     test_sensor();
 
-#elif CONFIG_APP_MODE_TEST_INTEGRATION
+#elif CONFIG_APP_MODE_TEST_INTEGRATION || CONFIG_APP_MODE_TEST_INTEGRATION_MQTT
     test_integration();
 
 #else /* APP_MODE_FULL */

@@ -32,6 +32,9 @@ menu "Robotic arm project"
 
         config APP_MODE_TEST_INTEGRATION
             bool "Test: integration (UART + BLE + arm + gripper sensor + telemetry)"
+
+        config APP_MODE_TEST_INTEGRATION_MQTT
+            bool "Test: integration + MQTT (WiFi + ThingsBoard panel)"
     endchoice
 
 endmenu

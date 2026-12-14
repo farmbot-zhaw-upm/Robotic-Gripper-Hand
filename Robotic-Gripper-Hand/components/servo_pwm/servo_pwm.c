@@ -5,6 +5,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "servo_pwm.h"
+#include  "adc_sensor.h"
 
 
 static const char *TAG = "SERVO";
@@ -111,10 +112,8 @@ esp_err_t servo_init(servo_joint_t joint, int gpio)
 //////////////////////////////////////////////////////////////////////////////////////////
 
 
-/* 
-
-int limit_range (servo_joint_t joint,float degrees){
-    int aux; 
+float limit_range (servo_joint_t joint,float degrees){
+    float aux; 
     switch (joint){
         case SHOULDER_JOINT:{
             if(degrees < 5){
@@ -125,18 +124,18 @@ int limit_range (servo_joint_t joint,float degrees){
             } 
             break;
         }
-        case PIN_SERVO_GRIPPER: {
-            if(degrees < 80){
+        case GRIPPER_JOINT: {
+            if(degrees < 80){ /// open 
                 aux = 80; 
             }
-            if(degrees > 160){
+            if(degrees > 160){ /// closed
                 aux = 160;
             } 
             break;      
         }
         default : {
             if(degrees >= 180){
-                aux = 180;
+                aux = 179;
             }
             if(degrees <= 0){
                 aux = 1;
@@ -151,8 +150,6 @@ int limit_range (servo_joint_t joint,float degrees){
 }
 
 
-*/
-
 //////////////////////////////////////////////////////////////////////////////////////////
 // momevement functions
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -163,6 +160,7 @@ esp_err_t servo_set_angle(servo_joint_t joint, float degrees, uint32_t fade_ms)
         return ESP_ERR_INVALID_ARG;
 
     s_current_deg[joint] = degrees;
+
     
     uint32_t duty = degrees_to_duty(degrees);
     ledc_channel_t ch = (ledc_channel_t)joint;
@@ -192,8 +190,9 @@ esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t 
     if ((joint < 0) || (joint >= TOTAL_JOINTS))
         return ESP_ERR_INVALID_ARG;
 
+    float adjusted_degrees = limit_range(joint, degrees) 
     float start = s_current_deg[joint];      // desde donde está ahora
-    float deg = (degrees - start) / 3;       // un tercio del recorrido
+    float deg = (adjusted_degrees - start) / 3;       // un tercio del recorrido
     uint32_t start_ms = (uint32_t)(fade_ms * 0.4);
     uint32_t mid_ms = (uint32_t)(fade_ms * 0.2);
 
@@ -210,19 +209,21 @@ esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t 
 
 }
 
-/*
-esp_err_t gripper_movement (gripper_pose position){
-    int i, status; 
-    if(position == GRIPPER_OPEN){
-        servo_controled_movement(GRIPPER_JOINT, 179, 5000); ////////////////////////////////////////REVISAR 
-    }else{
-        status = read_status(); // esto seria una funcion que leyese el estado del sensor y actualizase Goodnotes pag 15
-        for(i = 179;(status == 0 && i >= 0) ; i--){
-            servo_controled_movement(GRIPPER_JOINT, i, 10);//lo he dejado como int, 1 agarrado 0 vacio??
-            status = read_status ();
+
+esp_err_t gripper_movement (float degrees){
+    int i, status, deg; 
+    float start = s_current_deg[GRIPPER_JOINT];
+    deg = limit_range(GRIPPER_JOINT, degrees);
+    if(deg == 80){///// open
+        servo_controled_movement(GRIPPER_JOINT, 80, 5000);  
+    }else{ ///Cerrar
+        status = read_adc_status(); // esto seria una funcion que leyese el estado del sensor y actualizase Goodnotes pag 15
+        for(i = start;(status == 0 && i <= 160) ; i++){
+            servo_controled_movement(GRIPPER_JOINT, i, 10);
+            status = read_adc_status();
         }
         
     }
 }
-*/
+
 

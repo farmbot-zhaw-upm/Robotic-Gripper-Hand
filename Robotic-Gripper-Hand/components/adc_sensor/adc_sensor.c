@@ -2,13 +2,16 @@
 #include "esp_adc/adc_oneshot.h"
 #include "adc_sensor.h"
 #include "esp_log.h"
-#include "telemetry.h"   /* telemetry_report_picked */
+#include "telemetry.h" 
+#include "board_pins.h"
 
 #define ADC_FULL_SCALE  4095   /* 12 bits */
 
 
 /* La unidad ADC1 solo se puede crear UNA vez: la comparten todos los sensores */
 static adc_oneshot_unit_handle_t s_adc1 = NULL;
+
+bool adc_status = false; 
 
 esp_err_t adc_sensor_init(int channel)
 {
@@ -54,11 +57,24 @@ esp_err_t gripped (int channel){
     int raw = 0;
     int value = 0; 
     adc_sensor_read_raw(channel, &raw);
-    ESP_LOGI("raw", "Raw value %d", raw);
     value = adc_sensor_normalize(raw, 1);
-    ESP_LOGI("Sensor", "Normalized value %d", value);
-    telemetry_report_picked(value == 1);   // 1 = objeto agarrado
+    if(value == 1)
+    {
+        adc_status = true;
+
+    }else
+    {
+        adc_status = false;
+    }
     return ESP_OK;
 
+
+}
+
+bool read_adc_status ()
+{
+    esp_err_t error = gripped(ADC1_CH_LDR);
+        
+    return adc_status;
 
 }

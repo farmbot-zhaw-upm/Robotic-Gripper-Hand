@@ -113,7 +113,7 @@ esp_err_t servo_init(servo_joint_t joint, int gpio)
 
 
 float limit_range (servo_joint_t joint,float degrees){
-    float aux; 
+    float aux = degrees;    // dentro del rango se devuelve tal cual
     switch (joint){
         case SHOULDER_JOINT:{
             if(degrees < 5){
@@ -190,7 +190,7 @@ esp_err_t servo_controled_movement(servo_joint_t joint, float degrees, uint32_t 
     if ((joint < 0) || (joint >= TOTAL_JOINTS))
         return ESP_ERR_INVALID_ARG;
 
-    float adjusted_degrees = limit_range(joint, degrees) 
+    float adjusted_degrees = limit_range(joint, degrees);
     float start = s_current_deg[joint];      // desde donde está ahora
     float deg = (adjusted_degrees - start) / 3;       // un tercio del recorrido
     uint32_t start_ms = (uint32_t)(fade_ms * 0.4);
@@ -224,6 +224,7 @@ esp_err_t gripper_movement (float degrees){
         }
         
     }
+    return ESP_OK;
 }
 
 

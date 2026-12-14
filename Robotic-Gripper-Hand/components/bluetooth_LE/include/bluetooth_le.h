@@ -15,14 +15,6 @@ typedef esp_err_t (*ble_rx_cb_t)(const uint8_t *data, int len);
 /* Registra el callback de recepción. Llamarlo antes de ble_init(). */
 void ble_set_rx_callback(ble_rx_cb_t cb);
 
-/* Estado del brazo visto por BLE (mismos estados que telemetry) */
-typedef enum {
-    BLE_ARM_IDLE = 0,
-    BLE_ARM_BUSY,
-    BLE_ARM_DONE,
-    BLE_ARM_ERROR,
-} ble_arm_state_t;
-
 /* Última pose conocida del brazo (grados 0..180) */
 typedef struct {
     uint8_t gripper;
@@ -33,10 +25,8 @@ typedef struct {
     uint8_t base;
 } ble_arm_pose_t;
 
-/* Foto completa del estado que telemetría entrega a BLE */
+/* Foto de telemetría que telemetry entrega a BLE */
 typedef struct {
-    ble_arm_state_t state;   /* IDLE, BUSY, DONE o ERROR */
-    bool moving;             /* true cuando el brazo está en movimiento (BUSY) */
     bool pose_valid;         /* false hasta recibir la primera pose conocida */
     ble_arm_pose_t pose;     /* última pose transmitida/alcanzada */
     uint8_t battery;         /* batería recibida (0..100) */

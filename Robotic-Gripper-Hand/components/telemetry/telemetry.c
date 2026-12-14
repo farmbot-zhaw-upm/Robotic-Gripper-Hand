@@ -48,10 +48,8 @@ typedef struct
 
 static QueueHandle_t telemetry_queue;
 
-static app_info_t app_info = {
-    .status = STATUS_IDLE,
-    .pose_valid = false,
-};
+static app_info_t app_info;
+static bool s_pose_valid = false;
 
 
 
@@ -71,25 +69,11 @@ static void send_uart_status(status_t status, int error)
 }
 
 
-static ble_arm_state_t to_ble_arm_state(status_t status)
-{
-    switch (status)
-    {
-        case STATUS_BUSY:  return BLE_ARM_BUSY;
-        case STATUS_DONE:  return BLE_ARM_DONE;
-        case STATUS_ERROR: return BLE_ARM_ERROR;
-        case STATUS_IDLE:
-        default:           return BLE_ARM_IDLE;
-    }
-}
-
 static void send_ble_app_info(const app_info_t *info)
 {
     ble_status_t ble_st =
     {
-        .state      = to_ble_arm_state(info->status),
-        .moving     = (info->status == STATUS_BUSY),
-        .pose_valid = info->pose_valid,
+        .pose_valid = s_pose_valid,
         .pose =
         {
             .gripper  = info->arm.gripper,
@@ -128,14 +112,13 @@ static void telemetry_task(void *arg)
         {
             case TLM_ARM:
                 send_uart_status(msg.arm.status, msg.arm.error);
-                app_info.status = msg.arm.status;
-                if (msg.arm.has_pose)
+                if (msg.arm.has_pose)               // sin pose no cambia nada para la app
                 {
                     app_info.arm = msg.arm.pose;
-                    app_info.pose_valid = true;
+                    s_pose_valid = true;
+                    send_ble_app_info(&app_info);
+                    send_mqtt_app_info(&app_info);
                 }
-                send_ble_app_info(&app_info);
-                send_mqtt_app_info(&app_info);
                 break;
 
             case TLM_BATTERY:

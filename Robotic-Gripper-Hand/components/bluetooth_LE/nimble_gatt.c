@@ -105,44 +105,28 @@ static ble_rx_cb_t s_rx_cb = NULL;
 
 // Último estado recibido desde telemetry (protegido por spinlock para acceso entre tareas)
 static portMUX_TYPE s_status_lock = portMUX_INITIALIZER_UNLOCKED;
-static ble_status_t s_status = {
-    .state = BLE_ARM_IDLE,
-    .moving = false,
-    .pose_valid = false,
-};
+static ble_status_t s_status = {0};
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static bool s_status_notify_enabled = false;
 
-static const char *ble_state_to_str(ble_arm_state_t state)
-{
-    switch (state) {
-    case BLE_ARM_BUSY:  return "busy";
-    case BLE_ARM_DONE:  return "done";
-    case BLE_ARM_ERROR: return "error";
-    case BLE_ARM_IDLE:
-    default:            return "idle";
-    }
-}
-
 static int gatt_format_status_json(const ble_status_t *st, char *buf, size_t buf_size)
 {
-    const char *arm = ble_state_to_str(st->state);
     unsigned picked = st->picked ? 1U : 0U;
 
     if (st->pose_valid) {
         return snprintf(buf, buf_size,
-                        "{\"arm\":\"%s\",\"battery\":%u,\"picked\":%u,"
+                        "{\"battery\":%u,\"picked\":%u,"
                         "\"gripper\":%u,\"rotation\":%u,\"wrist\":%u,"
                         "\"elbow\":%u,\"shoulder\":%u,\"base\":%u}",
-                        arm, (unsigned)st->battery, picked,
+                        (unsigned)st->battery, picked,
                         (unsigned)st->pose.gripper, (unsigned)st->pose.rotation,
                         (unsigned)st->pose.wrist, (unsigned)st->pose.elbow,
                         (unsigned)st->pose.shoulder, (unsigned)st->pose.base);
     }
 
     return snprintf(buf, buf_size,
-                    "{\"arm\":\"%s\",\"battery\":%u,\"picked\":%u}",
-                    arm, (unsigned)st->battery, picked);
+                    "{\"battery\":%u,\"picked\":%u}",
+                    (unsigned)st->battery, picked);
 }
 
 // Envía una notificación por la característica STATUS. Llamar SIEMPRE fuera de sección crítica.
@@ -158,12 +142,8 @@ static void gatt_send_status_notify(uint16_t conn_handle, const ble_status_t *st
     uint16_t mtu = ble_att_mtu(conn_handle);
     uint16_t max_payload = (mtu > 3) ? (uint16_t)(mtu - 3) : 20U;
     if ((uint16_t)len > max_payload) {
-        ESP_LOGW(TAG, "MTU too small (%u) for full status (%d bytes); sending arm state only",
-                 (unsigned)mtu, len);
-        len = snprintf(json, sizeof(json), "{\"arm\":\"%s\"}", ble_state_to_str(st->state));
-        if (len <= 0 || (uint16_t)len > max_payload) {
-            return;
-        }
+        ESP_LOGW(TAG, "MTU too small (%u) for status JSON (%d bytes)", (unsigned)mtu, len);
+        return;
     }
 
     struct os_mbuf *om = ble_hs_mbuf_from_flat(json, (uint16_t)len);
@@ -219,8 +199,6 @@ esp_err_t ble_update_status(const ble_status_t *status)
     }
 
     ble_status_t copy = *status;
-    copy.moving = (copy.state == BLE_ARM_BUSY);
-
     uint16_t conn_handle;
     bool should_notify;
 
@@ -230,8 +208,7 @@ esp_err_t ble_update_status(const ble_status_t *status)
     should_notify = s_status_notify_enabled && (conn_handle != BLE_HS_CONN_HANDLE_NONE);
     portEXIT_CRITICAL(&s_status_lock);
 
-    ESP_LOGD(TAG, "status updated: state=%s moving=%d pose_valid=%d batt=%u picked=%d",
-             ble_state_to_str(copy.state), (int)copy.moving,
+    ESP_LOGD(TAG, "status updated: pose_valid=%d batt=%u picked=%d",
              (int)copy.pose_valid, copy.battery, (int)copy.picked);
 
     if (should_notify) {

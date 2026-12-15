@@ -24,6 +24,7 @@
 
 static const char *TAG = "arm";
 static QueueHandle_t command_queue;
+static esp_err_t gripper_movement(float degrees);   // definida mas abajo; la usa arm_set_coordinates
 static arm_pose_t rest_pose = { .gripper_angle = 140, .rotation_angle = 69, .wrist_angle = 150, .elbow_angle = 180, .shoulder_angle = 170, .base_angle = 60 };
 
 /*
@@ -41,7 +42,8 @@ static arm_pose_t rest_pose = { .gripper_angle = 140, .rotation_angle = 69, .wri
  * Partes afectadas: estas variables, clamp_deg, place_at_distance, fabrik_solve
  * y arm_set_coordinates (todas marcadas con "REVISAR (FABRIK)").
  * Movido de servo_pwm.c a arm.c: servo_pwm mueve un servo; la cinematica es del brazo.
- * Pendiente: desfase/sentido de cada servo (el codo sale negativo y se queda en 0).
+ * Pendiente: desfase/sentido de cada servo. Codo: sentido invertido y desfase
+ * ELBOW_STRAIGHT_DEG (provisional). Hombro y muneca sin revisar.
  */
 ////////////Variables para el fabrik  -- REVISAR (FABRIK)
 /* Angulo de ataque de la pinza respecto a la horizontal, en grados.
@@ -50,6 +52,13 @@ static float s_attack_angle_deg = 0.0f;
 
 /* Longitudes en mm: [Shoulder->Elbow, Elbow->Wrist, Wrist->PuntaPinza] */
 static const float s_lengths[3] = {105.0f, 100.0f, 175.0f};
+
+/* Codo: el servo va al reves que el angulo de FABRIK. FABRIK cuenta positivo
+ * hacia atras (antihorario, con r hacia delante y z hacia arriba); el servo,
+ * con mas grados, lleva el antebrazo hacia delante.
+ * ELBOW_STRAIGHT_DEG = grados del servo con el antebrazo recto, en linea con el
+ * brazo (angulo relativo 0). PROVISIONAL: medirlo en el brazo. */
+#define ELBOW_STRAIGHT_DEG 90.0f
 
 #define FABRIK_MAX_ITER   20
 #define FABRIK_TOL_MM     0.5f
@@ -153,14 +162,16 @@ esp_err_t arm_set_coordinates(float x, float y, float z)
     const float k = 180.0f / (float)M_PI;
     float deg_base     = clamp_deg(rad_base     * k);
     float deg_shoulder = clamp_deg(rad_shoulder * k);
-    float deg_elbow    = clamp_deg(rad_elbow    * k);
+    float deg_elbow    = clamp_deg(ELBOW_STRAIGHT_DEG - rad_elbow * k);   // sentido invertido
     float deg_wrist    = clamp_deg(rad_wrist    * k);
 
-    //7. Pasar la posicion
+    //7. Pasar la posicion: abrir la pinza antes de mover y cerrarla al llegar
+    gripper_movement(80);       // abrir
     servo_controled_movement(BASE_JOINT, deg_base, ARM_COORDS_FADE_MS);
     servo_controled_movement(SHOULDER_JOINT, deg_shoulder, ARM_COORDS_FADE_MS);
     servo_controled_movement(ELBOW_JOINT, deg_elbow, ARM_COORDS_FADE_MS);
     servo_controled_movement(WRIST_JOINT, deg_wrist, ARM_COORDS_FADE_MS);
+    gripper_movement(160);      // cerrar: se para antes si el sensor detecta el objeto
 
     return ESP_OK;
 

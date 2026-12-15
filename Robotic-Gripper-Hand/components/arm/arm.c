@@ -309,6 +309,7 @@ static esp_err_t gripper_movement (float degrees){
         }
         
     }
+    telemetry_report_picked(status);
     return ESP_OK;
 }
 

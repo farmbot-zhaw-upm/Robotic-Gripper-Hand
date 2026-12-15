@@ -168,9 +168,11 @@ esp_err_t arm_set_coordinates(float x, float y, float z)
     //7. Pasar la posicion: abrir la pinza antes de mover y cerrarla al llegar
     gripper_movement(80);       // abrir
     servo_controled_movement(BASE_JOINT, deg_base, ARM_COORDS_FADE_MS);
-    servo_controled_movement(WRIST_JOINT, deg_wrist, ARM_COORDS_FADE_MS);
     servo_controled_movement(ELBOW_JOINT, deg_elbow, ARM_COORDS_FADE_MS);
     servo_controled_movement(SHOULDER_JOINT, deg_shoulder, ARM_COORDS_FADE_MS);
+    // La muneca la ultima: su angulo es relativo al antebrazo y solo deja la pinza
+    // horizontal con el codo y el hombro ya colocados (si no, la pinza va girando)
+    servo_controled_movement(WRIST_JOINT, deg_wrist, ARM_COORDS_FADE_MS);
     gripper_movement(160);      // cerrar: se para antes si el sensor detecta el objeto
 
     return ESP_OK;

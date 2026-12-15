@@ -4,6 +4,11 @@
 > Antes: cerrar el monitor (Ctrl+]); el puerto solo lo puede usar un programa a la vez.
 > Python: `tools/.venv/bin/python` (lleva pyserial), o `source tools/.venv/bin/activate`.
 
+- **Modo interactivo** (recomendado para mover el brazo): abre el puerto una vez y manda cada línea que escribas.
+  Vale `80 110 150 180 170 60` (bytes), `{"x": 200, "y": 0, "z": 0}` (JSON) o `@secuencia.json`; `q` o Ctrl+D para salir:
+
+`python tools/uart_tool.py -i --out sesion.json`
+
 - Mover el brazo a una pose (GRIPPER ROTATION WRIST ELBOW SHOULDER BASE [FLAGS], grados 0..180):
 
 `python tools/uart_tool.py --bytes 80 69 150 180 170 60 --show`
@@ -50,7 +55,9 @@
 
 - Abrir el puerto **reinicia la placa** (el driver activa DTR/RTS). El script lo detecta y espera al primer
   `{"status":"idle"}` antes de mandar (`--boot-timeout`, 30 s; con el Wi-Fi guardado tarda ~4 s).
-  Cada ejecución es un arranque nuevo: la placa no recuerda la pose anterior.
+  Tras un reinicio la placa no sabe dónde están los servos (cree que en 0): el primer movimiento
+  de cada articulación da un bandazo. Para mandar varias poses seguidas, usar `-i` (un solo arranque).
+  No reinicia siempre (a veces abre sin reiniciar); el script lo detecta en los dos casos.
 - Una pose tarda ~2 s por articulación (una detrás de otra): para ver el `done` usar `--listen 15`.
 - GRIPPER = 123 es el carácter `{`: la placa tomaría la trama por JSON y la descartaría. Usar 122 o 124.
 - Un mensaje = un `write`; no mandar dos a menos de ~100 ms (llegarían pegados). Máx. 256 bytes.

@@ -143,12 +143,16 @@ static void test_sensor (){
 static void test_integration(void)
 {
 #if CONFIG_APP_MODE_TEST_INTEGRATION_MQTT
-    // MQTT necesita Wi-Fi. Si no conecta, el resto sigue funcionando sin panel
+    // MQTT necesita Wi-Fi. Si no conecta, portal para configurarla; el resto sigue funcionando sin panel
     wifi_manager_init();
     if (wifi_manager_connect_saved())
         mqtt_app_start();                           // telemetry publica en cuanto MQTT conecte
     else
-        ESP_LOGW(TAG, "No saved WiFi network: running without MQTT");
+    {
+        ESP_LOGW(TAG, "No saved WiFi network: starting config portal (%s)", WIFI_AP_SSID);
+        wifi_manager_start_ap();                    // red abierta para el móvil
+        wifi_portal_start();                        // al guardar la red reinicia y ya entra por el if
+    }
 #endif
 
     uart_init();                                    // entrada (protocol) y salida (telemetry)

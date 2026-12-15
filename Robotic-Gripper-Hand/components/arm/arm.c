@@ -25,8 +25,6 @@
 static const char *TAG = "arm";
 static QueueHandle_t command_queue;
 static arm_pose_t rest_pose = { .gripper_angle = 140, .rotation_angle = 69, .wrist_angle = 150, .elbow_angle = 180, .shoulder_angle = 170, .base_angle = 60 };
-static arm_pose_t s_last_pose;
-static bool s_has_last_pose = false;
 
 /*
  * !!! REVISAR (FABRIK): esta parte NO es el codigo original de la rama 'algorithm'.
@@ -189,6 +187,17 @@ static void report(status_t status, int error, const arm_pose_t *pose)
     telemetry_report_arm(status, error, &p);
 }
 
+/* Pose real del brazo: el último ángulo mandado a cada servo (vale también tras FABRIK) */
+static void current_pose(arm_pose_t *pose)
+{
+    pose->gripper_angle  = (uint8_t)lroundf(servo_get_angle(GRIPPER_JOINT));
+    pose->rotation_angle = (uint8_t)lroundf(servo_get_angle(ROTATION_WRIST_JOINT));
+    pose->wrist_angle    = (uint8_t)lroundf(servo_get_angle(WRIST_JOINT));
+    pose->elbow_angle    = (uint8_t)lroundf(servo_get_angle(ELBOW_JOINT));
+    pose->shoulder_angle = (uint8_t)lroundf(servo_get_angle(SHOULDER_JOINT));
+    pose->base_angle     = (uint8_t)lroundf(servo_get_angle(BASE_JOINT));
+}
+
 static void arm_task (void *arg)
 {
     arm_cmd_t cmd;
@@ -212,9 +221,6 @@ static void arm_task (void *arg)
                     .base_angle     = cmd.pose.base,
                 };
 
-                s_last_pose = pose;
-                s_has_last_pose = true;
-
                 report(STATUS_BUSY, NO_ERROR, &pose);    // empieza a moverse hacia pose
                 arm_set_pose(&pose, ARM_DEMO_FADE_MS);  // bloquea hasta que el brazo llega: no hace falta esperar más
                 report(STATUS_DONE, NO_ERROR, &pose);    // ha llegado
@@ -223,15 +229,13 @@ static void arm_task (void *arg)
 
             case CMD_GRIPPER:
             {
-                const arm_pose_t *reported_pose = NULL;
-                if (s_has_last_pose)
-                {
-                    s_last_pose.gripper_angle = cmd.gripper;
-                    reported_pose = &s_last_pose;
-                }
-                report(STATUS_BUSY, NO_ERROR, reported_pose);
+                arm_pose_t pose;
+                current_pose(&pose);
+                pose.gripper_angle = cmd.gripper;               // destino, como en CMD_POSE
+                report(STATUS_BUSY, NO_ERROR, &pose);
                 arm_set_gripper(cmd.gripper, ARM_DEMO_FADE_MS);
-                report(STATUS_DONE, NO_ERROR, reported_pose);
+                current_pose(&pose);                            // donde se ha parado (el sensor puede cortar el cierre)
+                report(STATUS_DONE, NO_ERROR, &pose);
                 break;
             }
 
@@ -325,7 +329,8 @@ esp_err_t arm_set_pose(arm_pose_t *pose, uint32_t fade_ms)
 
 esp_err_t arm_set_gripper(uint8_t angle, uint32_t fade_ms)
 {
-    return servo_controled_movement(GRIPPER_JOINT, angle, fade_ms);
+    (void)fade_ms;                      // gripper_movement usa sus propios tiempos
+    return gripper_movement(angle);     // al cerrar se para al detectar el objeto
 }
 
 esp_err_t arm_submit(const arm_cmd_t *cmd)

@@ -304,24 +304,25 @@ esp_err_t arm_init(void)
 }
 
 
-/* Abre la pinza, o la cierra poco a poco hasta que el sensor detecta el objeto */
+/* Abre la pinza (<=80), cierra con sensor (>=160) o mueve a un ángulo intermedio (81..159) */
 static esp_err_t gripper_movement (float degrees){
     int i, deg;
     bool status = false;    // al abrir se suelta el objeto: no picked
     float start = servo_get_angle(GRIPPER_JOINT);
     deg = limit_range(GRIPPER_JOINT, degrees);
-    if(deg == 80){///// open
+    if (deg <= 80) { ///// open
         servo_controled_movement(GRIPPER_JOINT, 80, GRIPPER_OPEN_MS);
-    }else{ ///Cerrar
+    } else if (deg >= 160) { /// Cerrar
         status = read_adc_status(); // esto seria una funcion que leyese el estado del sensor y actualizase Goodnotes pag 15
-        for(i = start;(status == 0 && i <= 160) ; i++){
+        for (i = start; (status == 0 && i <= 160); i++) {
             // Un grado de golpe, sin fade (con menos de 20 ms el LEDC avisa "fade too fast").
             // servo_set_angle no aplica limit_range: se aplica aquí para no bajar de 80
             servo_set_angle(GRIPPER_JOINT, limit_range(GRIPPER_JOINT, i), 0);
             vTaskDelay(GRIPPER_STEP_TICKS);     // dar tiempo al servo a moverse antes de leer el sensor
             status = read_adc_status();
         }
-        
+    } else { /// Ángulo intermedio: mover directamente sin cerrar del todo
+        servo_controled_movement(GRIPPER_JOINT, deg, GRIPPER_OPEN_MS);
     }
     telemetry_report_picked(status);
     return ESP_OK;

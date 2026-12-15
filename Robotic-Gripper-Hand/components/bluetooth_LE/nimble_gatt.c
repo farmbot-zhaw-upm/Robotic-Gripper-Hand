@@ -29,7 +29,7 @@
 #define CMD_RESET_ELBOW          179
 #define CMD_RESET_WRIST          150
 #define CMD_RESET_ROTATION       69
-#define CMD_RESET_GRIPPER        160 // gripper cerrado
+#define CMD_RESET_GRIPPER        155 // gripper cerrado
 
 // PRESS_DOWN
 #define CMD_PRESS_DOWN_BASE        90

@@ -22,9 +22,16 @@ typedef struct
 
 
 /**
- * Arranca el cliente MQTT hacia ThingsBoard y la tarea que envía datos.
- * Requisito: el WiFi ya debe estar inicializado (NVS, netif y event loop
- * creados por el reto 3). Llamar una sola vez.
+ * Crea el cliente MQTT y registra su handler, sin conectar.
+ * Sirve para que otro módulo (ota_start) registre su handler ANTES de que
+ * llegue MQTT_EVENT_CONNECTED. Llamarla dos veces no hace nada.
+ */
+void mqtt_app_init(void);
+
+/**
+ * Arranca el cliente MQTT hacia ThingsBoard (lo crea si no se llamó a
+ * mqtt_app_init). Requisito: el WiFi ya debe estar inicializado (NVS, netif
+ * y event loop creados por el reto 3). Llamar una sola vez.
  */
 void mqtt_app_start(void);
 

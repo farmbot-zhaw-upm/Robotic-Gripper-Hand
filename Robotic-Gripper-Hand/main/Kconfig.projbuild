@@ -35,6 +35,9 @@ menu "Robotic arm project"
 
         config APP_MODE_TEST_INTEGRATION_MQTT
             bool "Test: integration + MQTT (WiFi + ThingsBoard panel)"
+
+        config APP_MODE_INTEGRATION_OTA
+            bool "Whole project: integration + MQTT + OTA (ThingsBoard firmware updates)"
     endchoice
 
 endmenu

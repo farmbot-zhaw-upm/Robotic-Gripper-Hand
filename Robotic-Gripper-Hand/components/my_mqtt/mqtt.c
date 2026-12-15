@@ -149,8 +149,14 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 static esp_mqtt_client_handle_t client = NULL;
 
 
-void mqtt_app_start(void)
+// Crea el cliente y registra su handler, pero NO conecta todavía:
+// así otros módulos (OTA) pueden registrar el suyo antes del MQTT_EVENT_CONNECTED
+void mqtt_app_init(void)
 {
+    if (client != NULL) {
+        return;     // ya creado
+    }
+
     esp_mqtt_client_config_t mqtt_cfg = {
         .broker.address.uri = THINGSBOARD_URI,
         .broker.address.port = 1883,
@@ -158,9 +164,20 @@ void mqtt_app_start(void)
     };
 
     client = esp_mqtt_client_init(&mqtt_cfg);
+    if (client == NULL) {
+        ESP_LOGE(TAG, "Could not create the MQTT client");
+        return;
+    }
     /* The last argument may be used to pass data to the event handler, in this example mqtt_event_handler */
     esp_mqtt_client_register_event(client, ESP_EVENT_ANY_ID, mqtt_event_handler, client);
-    esp_mqtt_client_start(client);
+}
+
+void mqtt_app_start(void)
+{
+    mqtt_app_init();    // no hace nada si ya se llamó antes
+    if (client != NULL) {
+        esp_mqtt_client_start(client);
+    }
 }
 
 void mqtt_publish_json (const char *key, int value){

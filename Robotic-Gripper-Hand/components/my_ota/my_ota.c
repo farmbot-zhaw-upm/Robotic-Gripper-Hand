@@ -607,7 +607,7 @@ void ota_start(void)
 
     ota_mqtt_client = mqtt_get_client();
     if (ota_mqtt_client == NULL) {
-        ESP_LOGE(TAG, "MQTT client not created; call ota_start() after mqtt_app_start()");
+        ESP_LOGE(TAG, "MQTT client not created; call ota_start() between mqtt_app_init() and mqtt_app_start()");
         return;
     }
     // Escuchamos TODOS los eventos (conexión, suscripción y datos)

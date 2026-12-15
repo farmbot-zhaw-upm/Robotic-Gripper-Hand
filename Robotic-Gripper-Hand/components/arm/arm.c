@@ -25,6 +25,8 @@
 static const char *TAG = "arm";
 static QueueHandle_t command_queue;
 static arm_pose_t rest_pose = { .gripper_angle = 140, .rotation_angle = 69, .wrist_angle = 150, .elbow_angle = 180, .shoulder_angle = 170, .base_angle = 60 };
+static arm_pose_t s_last_pose;
+static bool s_has_last_pose = false;
 
 /*
  * !!! REVISAR (FABRIK): esta parte NO es el codigo original de la rama 'algorithm'.
@@ -210,9 +212,26 @@ static void arm_task (void *arg)
                     .base_angle     = cmd.pose.base,
                 };
 
+                s_last_pose = pose;
+                s_has_last_pose = true;
+
                 report(STATUS_BUSY, NO_ERROR, &pose);    // empieza a moverse hacia pose
                 arm_set_pose(&pose, ARM_DEMO_FADE_MS);  // bloquea hasta que el brazo llega: no hace falta esperar más
                 report(STATUS_DONE, NO_ERROR, &pose);    // ha llegado
+                break;
+            }
+
+            case CMD_GRIPPER:
+            {
+                const arm_pose_t *reported_pose = NULL;
+                if (s_has_last_pose)
+                {
+                    s_last_pose.gripper_angle = cmd.gripper;
+                    reported_pose = &s_last_pose;
+                }
+                report(STATUS_BUSY, NO_ERROR, reported_pose);
+                arm_set_gripper(cmd.gripper, ARM_DEMO_FADE_MS);
+                report(STATUS_DONE, NO_ERROR, reported_pose);
                 break;
             }
 
@@ -302,6 +321,11 @@ esp_err_t arm_set_pose(arm_pose_t *pose, uint32_t fade_ms)
     gripper_movement(pose->gripper_angle);      // la pinza no va directa: se para al detectar el objeto
 
     return ESP_OK;
+}
+
+esp_err_t arm_set_gripper(uint8_t angle, uint32_t fade_ms)
+{
+    return servo_controled_movement(GRIPPER_JOINT, angle, fade_ms);
 }
 
 esp_err_t arm_submit(const arm_cmd_t *cmd)

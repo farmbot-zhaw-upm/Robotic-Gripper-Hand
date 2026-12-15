@@ -39,6 +39,10 @@
 #define CMD_PRESS_DOWN_ROTATION    69
 #define CMD_PRESS_DOWN_GRIPPER     100
 
+// OPEN / CLOSE (solo mueven el gripper)
+#define CMD_OPEN_GRIPPER         80  // gripper abierto
+#define CMD_CLOSE_GRIPPER        160 // gripper cerrado
+
 // Parámetros con '_' al final: si se llamaran como los campos (.gripper...), el
 // preprocesador también sustituiría los nombres de los campos
 #define GATT_CMD_POSE(base_, shoulder_, elbow_, wrist_, rotation_, gripper_) { \
@@ -52,6 +56,11 @@
         .base     = (base_),        \
         .flags    = 0,              \
     },                              \
+}
+
+#define GATT_CMD_GRIPPER(gripper_) { \
+    .type    = CMD_GRIPPER,          \
+    .gripper = (gripper_),           \
 }
 
 /* ---------------------------------------------------------------------- */
@@ -96,8 +105,10 @@ typedef struct {
 } gatt_word_cmd_t;
 
 static const gatt_word_cmd_t gatt_word_cmds[] = {
-    { "RESET",    GATT_CMD_POSE(CMD_RESET_BASE,    CMD_RESET_SHOULDER,    CMD_RESET_ELBOW,    CMD_RESET_WRIST,    CMD_RESET_ROTATION,    CMD_RESET_GRIPPER) },
+    { "RESET",      GATT_CMD_POSE(CMD_RESET_BASE,      CMD_RESET_SHOULDER,      CMD_RESET_ELBOW,      CMD_RESET_WRIST,      CMD_RESET_ROTATION,      CMD_RESET_GRIPPER) },
     { "PRESS_DOWN", GATT_CMD_POSE(CMD_PRESS_DOWN_BASE, CMD_PRESS_DOWN_SHOULDER, CMD_PRESS_DOWN_ELBOW, CMD_PRESS_DOWN_WRIST, CMD_PRESS_DOWN_ROTATION, CMD_PRESS_DOWN_GRIPPER) },
+    { "OPEN",       GATT_CMD_GRIPPER(CMD_OPEN_GRIPPER) },
+    { "CLOSE",      GATT_CMD_GRIPPER(CMD_CLOSE_GRIPPER) },
 };
 
 // Quien trata las tramas de 7 bytes (cmd_to_arm): lo registra protocol
@@ -282,12 +293,16 @@ static int gatt_cmd_write(uint16_t conn_handle, struct os_mbuf *om)
     // PASO 3: palabras predefinidas de la app
     const gatt_word_cmd_t *entry = gatt_translate_word(buf, len);
     if (entry != NULL) {
-        ESP_LOGI(TAG, "command '%s' -> [G=%u R=%u W=%u E=%u S=%u B=%u F=%u]",
-                 entry->word,
-                 entry->cmd.pose.gripper,  entry->cmd.pose.rotation,
-                 entry->cmd.pose.wrist,    entry->cmd.pose.elbow,
-                 entry->cmd.pose.shoulder, entry->cmd.pose.base,
-                 entry->cmd.pose.flags);
+        if (entry->cmd.type == CMD_GRIPPER) {
+            ESP_LOGI(TAG, "command '%s' -> [G=%u]", entry->word, entry->cmd.gripper);
+        } else {
+            ESP_LOGI(TAG, "command '%s' -> [G=%u R=%u W=%u E=%u S=%u B=%u F=%u]",
+                     entry->word,
+                     entry->cmd.pose.gripper,  entry->cmd.pose.rotation,
+                     entry->cmd.pose.wrist,    entry->cmd.pose.elbow,
+                     entry->cmd.pose.shoulder, entry->cmd.pose.base,
+                     entry->cmd.pose.flags);
+        }
         return gatt_cmd_submit(&entry->cmd);
     }
 
@@ -296,7 +311,7 @@ static int gatt_cmd_write(uint16_t conn_handle, struct os_mbuf *om)
         return (s_rx_cb(buf, len) == ESP_OK) ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
     }
 
-    ESP_LOGW(TAG, "unknown command or wrong length; len=%d (expected %d bytes or RESET/PRESS_DOWN)",
+    ESP_LOGW(TAG, "unknown command or wrong length; len=%d (expected %d bytes or RESET/PRESS_DOWN/OPEN/CLOSE)",
              len, CMD_BYTES_LENGTH);
     return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
 }

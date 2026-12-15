@@ -137,16 +137,25 @@ static void test_sensor (){
 /*   El sensor de la pinza lo lee arm (gripper_movement), no main           */
 /* ---------------------------------------------------------------------- */
 /* Con APP_MODE_TEST_INTEGRATION_MQTT, además: Wi-Fi + MQTT -> panel ThingsBoard */
-#if CONFIG_APP_MODE_TEST_INTEGRATION || CONFIG_APP_MODE_TEST_INTEGRATION_MQTT
+/* Con APP_MODE_INTEGRATION_OTA, además: OTA desde ThingsBoard (el proyecto entero) */
+#if CONFIG_APP_MODE_TEST_INTEGRATION || CONFIG_APP_MODE_TEST_INTEGRATION_MQTT || CONFIG_APP_MODE_INTEGRATION_OTA
 #define INTEGRATION_LOG_PERIOD_MS 500
 
 static void test_integration(void)
 {
-#if CONFIG_APP_MODE_TEST_INTEGRATION_MQTT
+#if CONFIG_APP_MODE_TEST_INTEGRATION_MQTT || CONFIG_APP_MODE_INTEGRATION_OTA
     // MQTT necesita Wi-Fi. Si no conecta, portal para configurarla; el resto sigue funcionando sin panel
     wifi_manager_init();
     if (wifi_manager_connect_saved())
+    {
+#if CONFIG_APP_MODE_INTEGRATION_OTA
+        // Crear el cliente sin conectar y registrar la OTA ANTES de arrancarlo:
+        // si conecta antes, la OTA se pierde MQTT_EVENT_CONNECTED (versión + suscripciones)
+        mqtt_app_init();
+        ota_start();
+#endif
         mqtt_app_start();                           // telemetry publica en cuanto MQTT conecte
+    }
     else
     {
         ESP_LOGW(TAG, "No saved WiFi network: starting config portal (%s)", WIFI_AP_SSID);
@@ -216,7 +225,7 @@ void app_main(void)
 #elif CONFIG_ADC_SENSOR
     test_sensor();
 
-#elif CONFIG_APP_MODE_TEST_INTEGRATION || CONFIG_APP_MODE_TEST_INTEGRATION_MQTT
+#elif CONFIG_APP_MODE_TEST_INTEGRATION || CONFIG_APP_MODE_TEST_INTEGRATION_MQTT || CONFIG_APP_MODE_INTEGRATION_OTA
     test_integration();
 
 #else /* APP_MODE_FULL */

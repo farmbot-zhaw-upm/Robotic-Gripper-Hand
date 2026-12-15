@@ -293,7 +293,8 @@ esp_err_t arm_init(void)
 
 /* Abre la pinza, o la cierra poco a poco hasta que el sensor detecta el objeto */
 static esp_err_t gripper_movement (float degrees){
-    int i, status, deg; 
+    int i, deg;
+    bool status = false;    // al abrir se suelta el objeto: no picked
     float start = servo_get_angle(GRIPPER_JOINT);
     deg = limit_range(GRIPPER_JOINT, degrees);
     if(deg == 80){///// open

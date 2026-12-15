@@ -16,6 +16,7 @@
 #define ARM_TASK_PRIORITY 5
 #define GRIPPER_OPEN_MS    2000   // lo que tarda la pinza en abrirse
 #define GRIPPER_STEP_TICKS 1      // espera entre grado y grado al cerrar (1 tick = 10 ms con CONFIG_FREERTOS_HZ=100)
+#define GRIPPER_BACKOFF_DEG 3     // al detectar el objeto, la pinza vuelve estos grados (el angulo mandado va por delante del real)
 
 // Códigos de error que se reportan a telemetry
 #define NO_ERROR            0
@@ -289,6 +290,10 @@ esp_err_t arm_init(void)
     servo_init(ROTATION_WRIST_JOINT, PIN_SERVO_ROTATION);
     servo_init(WRIST_JOINT, PIN_SERVO_WRIST);
 
+    // La pinza arranca abierta (80) sin fade: si no, la placa cree que esta en 0 y el
+    // primer movimiento pasa por debajo de 80 y empuja contra el tope de apertura
+    servo_set_angle(GRIPPER_JOINT, 80, 0);
+
     command_queue = xQueueCreate (MAX_QUEUE_LENGTH, sizeof(arm_cmd_t));
     if (command_queue == NULL)
         return ESP_ERR_NO_MEM; 
@@ -309,6 +314,7 @@ static esp_err_t gripper_movement (float degrees){
     int i, deg;
     bool status = false;    // al abrir se suelta el objeto: no picked
     float start = servo_get_angle(GRIPPER_JOINT);
+    float commanded = start;    // ultimo angulo mandado al cerrar
     deg = limit_range(GRIPPER_JOINT, degrees);
     if (deg <= 80) { ///// open
         servo_controled_movement(GRIPPER_JOINT, 80, GRIPPER_OPEN_MS);
@@ -317,9 +323,14 @@ static esp_err_t gripper_movement (float degrees){
         for (i = start; (status == 0 && i <= 160); i++) {
             // Un grado de golpe, sin fade (con menos de 20 ms el LEDC avisa "fade too fast").
             // servo_set_angle no aplica limit_range: se aplica aquí para no bajar de 80
-            servo_set_angle(GRIPPER_JOINT, limit_range(GRIPPER_JOINT, i), 0);
+            commanded = limit_range(GRIPPER_JOINT, i);
+            servo_set_angle(GRIPPER_JOINT, commanded, 0);
             vTaskDelay(GRIPPER_STEP_TICKS);     // dar tiempo al servo a moverse antes de leer el sensor
             status = read_adc_status();
+        }
+        if (status) {
+            // Tocado: el servo aun no ha llegado a 'commanded' y seguiria apretando. Se abre un poco
+            servo_set_angle(GRIPPER_JOINT, limit_range(GRIPPER_JOINT, commanded - GRIPPER_BACKOFF_DEG), 0);
         }
     } else { /// Ángulo intermedio: mover directamente sin cerrar del todo
         servo_controled_movement(GRIPPER_JOINT, deg, GRIPPER_OPEN_MS);

@@ -24,7 +24,7 @@ typedef struct
  *   [0] gripper (menos significativo), [1] rotation, [2] wrist,
  *   [3] elbow, [4] shoulder, [5] base, [6] flags (más significativo)
  */
-typedef enum { CMD_POSE, CMD_COORDS } arm_cmd_type_t;
+typedef enum { CMD_POSE, CMD_COORDS, CMD_GRIPPER } arm_cmd_type_t;
 
 
 typedef struct
@@ -34,6 +34,7 @@ typedef struct
     {
         struct { uint8_t gripper, rotation, wrist, elbow, shoulder, base, flags; } pose;  // CMD_POSE
         struct { int16_t x, y, z; } coords;                                              // CMD_COORDS (mm)
+        uint8_t gripper;                                                                 // CMD_GRIPPER (grados 0..180)
     };
 } arm_cmd_t;
 
@@ -47,6 +48,9 @@ esp_err_t arm_init(void);
 
 /** Mueve el brazo a la pose indicada en 'fade_ms' milisegundos. */
 esp_err_t arm_set_pose(arm_pose_t *pose, uint32_t fade_ms);
+
+/** Mueve únicamente el servo del gripper al ángulo indicado (grados 0..180). */
+esp_err_t arm_set_gripper(uint8_t angle, uint32_t fade_ms);
 
 /** Cinemática inversa (FABRIK): lleva la punta de la pinza a (x, y, z) en mm,
  *  origen en el eje del hombro. ESP_ERR_INVALID_ARG si no es alcanzable. */

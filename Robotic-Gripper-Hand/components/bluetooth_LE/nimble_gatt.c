@@ -24,7 +24,7 @@
 /* ---------------------------------------------------------------------- */
 
 // RESET (posición de reposo)
-#define CMD_RESET_BASE           60
+#define CMD_RESET_BASE           90
 #define CMD_RESET_SHOULDER       170
 #define CMD_RESET_ELBOW          179
 #define CMD_RESET_WRIST          150
@@ -32,7 +32,7 @@
 #define CMD_RESET_GRIPPER        160 // gripper cerrado
 
 // PRESS_DOWN
-#define CMD_PRESS_DOWN_BASE        60
+#define CMD_PRESS_DOWN_BASE        90
 #define CMD_PRESS_DOWN_SHOULDER    20
 #define CMD_PRESS_DOWN_ELBOW       50
 #define CMD_PRESS_DOWN_WRIST       50
